@@ -1,0 +1,12 @@
+local.nix
+mobile-nixos/
+external/edl/
+external/oppo_decrypt/
+external/.venv/
+external/*.zip
+external/enchilada_*/
+nixos-boot.img
+nixos-system.img
+vbmeta_disabled.img
+dtbo_empty.img
+result

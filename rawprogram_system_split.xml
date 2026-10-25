@@ -1,0 +1,9 @@
+<?xml version="1.0" ?>
+<data>
+  <!-- NixOS system.img split into two parts to avoid qdl v2.6 signed int32 overflow (limit ~2 GiB).
+       Total: 1023646 sectors = 4192854016 bytes.
+       Part 1: sectors 0–499999 of nixos-system.img  → UFS sectors 1601344–2101343  (2048000000 bytes)
+       Part 2: sectors 500000–1023645 of nixos-system.img → UFS sectors 2101344–2624989  (2144854016 bytes) -->
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0"      filename="nixos-system.img" label="userdata" num_partition_sectors="500000" partofsingleimage="false" physical_partition_number="0" readbackverify="false" sparse="false" start_byte_hex="0x186f40000" start_sector="1601344" />
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="500000" filename="nixos-system.img" label="userdata" num_partition_sectors="523646"  partofsingleimage="false" physical_partition_number="0" readbackverify="false" sparse="false" start_byte_hex="0x201060000" start_sector="2101344" />
+</data>

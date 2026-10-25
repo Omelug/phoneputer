@@ -9,6 +9,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     
     # Mobile-NixOS repository - provides mobile-specific modules and device support
+    # Using local path so patches to boot/init/tasks/auto_resize.rb are picked up.
     mobile-nixos = {
       url = "github:mobile-nixos/mobile-nixos";
       flake = false; # We import it directly, not as a flake

@@ -24,10 +24,151 @@ cd phoneputer
 We will import the official mobile-nixos repo to build from. It will be a folder `mobile-nixos` under our phoneputer project directory. After building, we can delete it as it is only needed to build our base image for one-time use:
 
 #+begin_src sh
-git clone https://github.com/mobile-nixos/mobile-nixos.git
+git clone --depth 1 https://github.com/mobile-nixos/mobile-nixos.git
+cp local.nix mobile-nixos/
 cd mobile-nixos
-cp ../local.nix .
-nix-build --argstr device oneplus-enchilada -A outputs.android-fastboot-images
+nix-build --system aarch64-linux --argstr device oneplus-enchilada -A outputs.android-fastboot-images
+#+end_src
+
+** WiFi: Simple WPA2
+
+Edit =local.nix= before building. Replace the network block with your credentials:
+
+#+begin_src nix
+networking.wireless.networks = {
+  "YourSSID" = { psk = "yourpassword"; };
+};
+#+end_src
+
+** WiFi: WPA2 Enterprise (eduroam)
+
+#+begin_src nix
+networking.wireless.networks = {
+  "eduroam" = {
+    auth = ''
+      key_mgmt=WPA-EAP
+      eap=PEAP
+      anonymous_identity="anonymous@youruniversity.cz"
+      identity="yourlogin@youruniversity.cz"
+      password="yourpassword"
+      phase2="auth=MSCHAPV2"
+    '';
+  };
+};
+#+end_src
+
+⚠️ *Warning*: =local.nix= contains plaintext credentials — never commit it.
+Add it to =.gitignore= before anything else:
+
+#+begin_src sh
+echo "local.nix" >> .gitignore
+#+end_src
+
+* Recovery: Restore OxygenOS via EDL
+
+If the phone won't enter fastboot (boot-loops showing the fastboot logo), use EDL (Emergency Download Mode) to restore the stock OxygenOS firmware. This erases all data.
+
+Sources: [[https://wiki.realmofespionage.xyz/android:oneplus_6_enchilada][RoE Wiki – OnePlus 6 EDL restore]], [[https://github.com/bkerler/edl][bkerler/edl]], [[https://github.com/bkerler/oppo_decrypt][bkerler/oppo_decrypt]]
+
+** 1. Prepare the environment
+
+Add a udev rule to =configuration.nix= so EDL mode is accessible without root:
+
+#+begin_src nix
+services.udev.extraRules = ''
+  SUBSYSTEM=="usb", ATTRS{idVendor}=="05c6", ATTRS{idProduct}=="9008", MODE="0666"
+'';
+#+end_src
+
+#+begin_src sh
+sudo nixos-rebuild switch
+sudo systemctl stop ModemManager
+#+end_src
+
+Clone tools into =external/= and install Python dependencies:
+
+#+begin_src sh
+cd external
+git clone --depth 1 --recurse-submodules https://github.com/bkerler/edl.git
+git clone --depth 1 https://github.com/bkerler/oppo_decrypt.git
+nix-shell
+pip install -r edl/requirements.txt ./edl
+pip install -r oppo_decrypt/requirements.txt
+pip install docopt
+#+end_src
+
+** 2. Download firmware
+
+#+begin_src sh
+cd external
+wget https://onepluscommunityserver.com/list/Unbrick_Tools/OnePlus_6/Q/OnePlus_6_OxygenOS_10.3.8.zip
+md5sum OnePlus_6_OxygenOS_10.3.8.zip   # expected: cac18fdf6e8bc87a17a911ec95d67078
+unzip OnePlus_6_OxygenOS_10.3.8.zip
+#+end_src
+
+Decrypt the OPS package:
+
+#+begin_src sh
+cd external/enchilada_22_J.50_210121
+python3 ~/op6/oppo_decrypt/opscrypto.py decrypt enchilada_22_J.50_210121.ops --extractdir=decrypted-ops
+cd decrypted-ops
+#+end_src
+
+** 3. Generate XML files
+
+=edl= needs per-LUN XML files split out of =settings.xml=. Run the included script:
+
+#+begin_src sh
+cp ../../gen.py .
+python3 gen.py
+ls rawprogram*.xml patch*.xml   # should show 12 files: rawprogram0–5 + patch0–5
+#+end_src
+
+** Troubleshooting: USB permissions
+
+If =edl= says "Permission denied accessing 05c6:9008", find the device node and chmod it:
+
+#+begin_src sh
+lsusb | grep 9008          # note Bus and Device numbers
+sudo chmod a+rw /dev/bus/usb/<BUS>/<DEVICE>
+#+end_src
+
+The udev rule in =configuration.nix= is the permanent fix, but it only takes effect after
+=nixos-rebuild switch= and replug. The chmod is the workaround for the current session.
+
+⚠️ Device number changes on every replug — re-run =lsusb= if you unplug the phone.
+
+** 4. Enter EDL mode and flash
+
+Enter EDL: with the phone off, hold Volume Up + Volume Down + plug USB.
+Verify connection (read-only, nothing is written).
+The loaders bundled with =edl= do not work for OnePlus 6 — use the firehose loader
+from the decrypted firmware package:
+
+#+begin_src sh
+edl printgpt --memory=ufs --lun=0 \
+  --loader=enchilada_22_J.50_210121/decrypted-ops/prog_firehose_ddr.elf
+#+end_src
+
+Flash all six LUNs:
+
+#+begin_src sh
+for i in 0 1 2 3 4 5; do
+  edl qfil rawprogram$i.xml patch$i.xml . || { echo "LUN $i failed"; break; }
+done
+edl reset
+#+end_src
+
+LUN 0 and 4 take several minutes, the rest are fast.
+
+⚠️ *If =edl= can't find the loader automatically*: add =--loader=prog_*firehose*.elf= from =decrypted-ops=.
+
+⚠️ *NVBackupUI error on first boot*: flash OOS 5.1.11 first via the same procedure, then OTA update to 10.3.8. See the XDA thread "[[https://xdaforums.com/t/op6-collection-of-unbrick-tools.3796237/][[OP6] Collection of unbrick tools]]".
+
+After successful boot, re-enable ModemManager:
+
+#+begin_src sh
+sudo systemctl start ModemManager
 #+end_src
 
 * Prepare the Phone

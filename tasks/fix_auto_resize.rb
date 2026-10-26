@@ -1,16 +1,23 @@
 # Overrides Tasks::AutoResize#run to handle GPT-corrupted GDT.
 #
-# On OnePlus 6 (enchilada), ABL may restore a GPT header to block 1 of
-# userdata, overwriting the ext4 GDT. e2fsck -fp exits 4 (UNEXPECTED
-# INCONSISTENCY) in this case because preen mode cannot recreate the
-# resize_inode from a corrupt GDT.
+# On OnePlus 6 (enchilada), ABL writes a GPT header to LBA 1 of userdata on
+# every boot, overwriting the ext4 Group Descriptor Table (GDT) at block 1.
 #
-# IMPORTANT: e2fsck exit 1 ("errors corrected") is NOT corruption — it is
-# normal on first boot (e.g. "Padding at end of inode bitmap"). The original
-# auto_resize.rb handles this correctly by retrying once. We only fall back
-# to interactive repair (e2fsck -fy, NO -b flag) when e2fsck -fp fails TWICE.
-# We must NOT use -b 32768: that backup superblock predates populateCommands
-# and would "repair" the filesystem back to its empty mkfs.ext4 state.
+# The correct repair sequence when e2fsck -fp fails twice:
+#   1. Restore the primary GDT (block 1) from the backup GDT (block 32769)
+#      using dd — before e2fsck sees the corrupt GDT.
+#   2. Run e2fsck -fy with the now-correct GDT so it repairs without data loss.
+#
+# Why NOT e2fsck -b 32768: the backup superblock predates populateCommands and
+# would "repair" the filesystem to its empty mkfs.ext4 state.
+# Why NOT e2fsck -fy alone: e2fsck still reads the corrupt GDT first, then
+# during multi-pass repair it reinitialises bitmaps based on garbage GDT
+# values, effectively clearing all inode/block allocations.
+# Why dd block 32769 → 1: the backup GDT at 32769 is an exact copy of the
+# original primary GDT (same block bitmap/inode bitmap/inode table offsets),
+# untouched by ABL. Restoring it before e2fsck lets e2fsck find the correct
+# bitmaps and inode table, and only fix genuine inconsistencies.
+# 16 blocks covers GDT for up to ~1600 block groups (>200 GB @ 4096-byte blocks).
 class Tasks::AutoResize
   def run()
     if @type.match(/^ext[234]$/)
@@ -23,14 +30,14 @@ class Tasks::AutoResize
           begin
             System.run_long_running("e2fsck", "-fp", @device)
           rescue System::CommandError
-            # Still failing after two tries: GDT is genuinely corrupt (ABL wrote
-            # GPT header to block 1, clobbering the GDT). Primary superblock at
-            # block 0 is intact; run e2fsck -fy WITHOUT -b so it reads the
-            # correct filesystem geometry from the primary superblock and
-            # recomputes block bitmap locations — preserving all Nix store data.
-            # Using -b 32768 would restore the empty pre-populateCommands state.
-            $logger.info("e2fsck -fp failed twice, repairing GDT from primary superblock...")
-            # e2fsck exits 1 = "errors corrected"; normalise 0-2 → 0 via shell.
+            # Two failures: GDT is genuinely corrupt (ABL wrote GPT to block 1).
+            # Step 1: restore primary GDT from backup before e2fsck touches anything.
+            $logger.info("e2fsck -fp failed twice — restoring GDT block 1 from backup at 32769...")
+            System.run("/bin/sh", "-c",
+              "dd if=#{@device.shellescape} of=#{@device.shellescape} bs=4096 skip=32769 seek=1 count=16"
+            )
+            # Step 2: e2fsck with correct GDT — now repairs only real inconsistencies.
+            $logger.info("GDT restored — running e2fsck -fy...")
             System.run("/bin/sh", "-c",
               "e2fsck -fy #{@device.shellescape}; s=$?; [ $s -le 2 ] && exit 0 || exit $s"
             )

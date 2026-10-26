@@ -131,8 +131,14 @@ flash-boot: symlinks $(LOADER)
 	@echo ">>> Flash boot_a only (fast, ~30s) — run: adb reboot edl in second terminal"
 	sudo nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) rawprogram_bootonly.xml
 
-flash-system: symlinks $(LOADER)
-	@echo ">>> Flash system.img only (split to avoid qdl int32 overflow for >2 GiB files)"
+nixos-system-p1.img nixos-system-p2.img nixos-system-p3.img: nixos-system.img
+	@echo "Splitting system.img (qdl v2.6 ignores file_sector_offset, needs physical files)..."
+	dd if=nixos-system.img of=nixos-system-p1.img bs=4096 skip=0      count=500000 status=progress
+	dd if=nixos-system.img of=nixos-system-p2.img bs=4096 skip=500000  count=500000 status=progress
+	dd if=nixos-system.img of=nixos-system-p3.img bs=4096 skip=1000000            status=progress
+
+flash-system: symlinks nixos-system-p1.img nixos-system-p2.img nixos-system-p3.img $(LOADER)
+	@echo ">>> Flash system.img (3 parts) — run: adb shell 'reboot edl' in second terminal"
 	sudo nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) rawprogram_system_split.xml
 
 ## Monitor stage-1 via ADB #####################################################

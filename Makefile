@@ -131,14 +131,28 @@ flash-boot: symlinks $(LOADER)
 	@echo ">>> Flash boot_a only (fast, ~30s) — run: adb reboot edl in second terminal"
 	sudo nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) rawprogram_bootonly.xml
 
-nixos-system-p1.img nixos-system-p2.img: nixos-system.img
-	@echo "Splitting system.img (qdl v2.6 ignores file_sector_offset, needs physical files)..."
-	@echo "Note: Nix sets mtime=1970, so always force-regenerate with: rm nixos-system-p*.img && make flash-system"
-	dd if=nixos-system.img of=nixos-system-p1.img bs=4096 skip=0      count=500000 status=progress
-	dd if=nixos-system.img of=nixos-system-p2.img bs=4096 skip=500000             status=progress
+USERDATA_START  := 1601344
+SYSTEM_SECTORS  := $(shell stat -c%s nixos-system.img 2>/dev/null | awk '{print int($$1/4096)}')
+SPLIT_AT        := 500000
+SYSTEM_P2_START := $(shell echo $$(($(USERDATA_START) + $(SPLIT_AT))))
+SYSTEM_P2_SECTS := $(shell echo $$(($(SYSTEM_SECTORS) - $(SPLIT_AT))))
+SYSTEM_P2_HEX   := $(shell printf '0x%X' $$(( ($(USERDATA_START) + $(SPLIT_AT)) * 4096 )))
 
-flash-system: symlinks nixos-system-p1.img nixos-system-p2.img $(LOADER)
-	@echo ">>> Flash system.img (2 parts) — run: adb shell 'reboot edl' in second terminal"
+rawprogram_system_split.xml: nixos-system.img
+	@echo "Generating rawprogram_system_split.xml for $(SYSTEM_SECTORS) sectors..."
+	@printf '<?xml version="1.0" ?>\n<data>\n' > $@
+	@printf '  <!-- system.img: $(SYSTEM_SECTORS) sectors, split at $(SPLIT_AT) -->\n' >> $@
+	@printf '  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="nixos-system-p1.img" label="userdata" num_partition_sectors="$(SPLIT_AT)" partofsingleimage="false" physical_partition_number="0" readbackverify="false" sparse="false" start_byte_hex="0x186f40000" start_sector="$(USERDATA_START)" />\n' >> $@
+	@printf '  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="nixos-system-p2.img" label="userdata" num_partition_sectors="$(SYSTEM_P2_SECTS)" partofsingleimage="false" physical_partition_number="0" readbackverify="false" sparse="false" start_byte_hex="$(SYSTEM_P2_HEX)" start_sector="$(SYSTEM_P2_START)" />\n' >> $@
+	@printf '</data>\n' >> $@
+
+nixos-system-p1.img nixos-system-p2.img: nixos-system.img
+	@echo "Splitting system.img ($(SYSTEM_SECTORS) sectors)..."
+	dd if=nixos-system.img of=nixos-system-p1.img bs=4096 skip=0         count=$(SPLIT_AT) status=progress
+	dd if=nixos-system.img of=nixos-system-p2.img bs=4096 skip=$(SPLIT_AT)                status=progress
+
+flash-system: symlinks rawprogram_system_split.xml nixos-system-p1.img nixos-system-p2.img $(LOADER)
+	@echo ">>> Flash system.img (2 parts, $(SYSTEM_SECTORS) sectors) — run: adb reboot edl in second terminal"
 	sudo nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) rawprogram_system_split.xml
 
 ## Monitor stage-1 via ADB #####################################################

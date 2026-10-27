@@ -6,7 +6,7 @@
   ############################################
   inputs = {
     # Main NixOS package collection (unstable for latest mobile support)
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     
     # Mobile-NixOS repository - provides mobile-specific modules and device support
     # Using local path so patches to boot/init/tasks/auto_resize.rb are picked up.

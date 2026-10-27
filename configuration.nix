@@ -27,14 +27,9 @@
   # Disable docs to keep system.img under 4 GB (qdl v2.6 uint32 overflow)
   documentation.enable = false;
 
-  # Disable PipeWire (very quiet audio), use PulseAudio
   services.pipewire.enable = lib.mkForce false;
-  services.pulseaudio.enable = true;
 
   environment.systemPackages = with pkgs; [
-    git
-    vim
-    wget
     curl
   ];
 
@@ -42,5 +37,5 @@
     SUBSYSTEM=="usb", ATTRS{idVendor}=="05c6", ATTRS{idProduct}=="9008", MODE="0666"
   '';
 
-  system.stateVersion = "25.11";
+  system.stateVersion = "25.05";
 }

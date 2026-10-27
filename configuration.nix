@@ -24,8 +24,14 @@
 
   users.users.root.password = "nixtheplanet";
 
-  # Disable docs to keep system.img under 4 GB (qdl v2.6 uint32 overflow)
   documentation.enable = false;
+
+  # No GUI — fonts and locales waste space
+  fonts.fontconfig.enable = false;
+  i18n.supportedLocales = [ "en_US.UTF-8/UTF-8" ];
+
+  # Default packages (nano, perl, rsync) not needed
+  environment.defaultPackages = [];
 
   services.pipewire.enable = lib.mkForce false;
 

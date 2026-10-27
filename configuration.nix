@@ -7,6 +7,11 @@
 {
   nixpkgs.config.allowUnfree = true;
 
+  # ponytail: net-tools → nettools rename in nixpkgs 25.05, mobile-nixos kernel builder still uses old name
+  nixpkgs.overlays = [
+    (final: prev: { net-tools = prev.nettools; })
+  ];
+
   # Avoids Ruby/Perl build issues during cross-compilation
   mobile.boot.boot-control.enable = false;
 

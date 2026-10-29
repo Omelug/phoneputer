@@ -1,5 +1,19 @@
 MIT License
 
+cat > /tmp/wpa.conf << 'EOF'
+network={
+    ssid="eduroam"
+    key_mgmt=WPA-EAP
+    eap=PEAP
+    identity="xjanecv00@vutbr.cz"
+    password="tvoje-heslo"
+    phase2="auth=MSCHAPV2"
+    anonymous_identity="anonymous@vutbr.cz"
+}
+EOF
+
+  nmcli connection add type wifi ifname wlan0 con-name eduroam ssid eduroam wifi-sec.key-mgmt wpa-eap 802-1x.eap peap 802-1x.phase2-auth mschapv2 802-1x.identity "xjanecv00@vutbr.cz" 802-1x.password "er76ta" 802-1x.anonymous-identity "anonymous@vutbr.cz"
+
 Copyright (c) 2025 phoneputer contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -1,0 +1,9 @@
+.claude
+.git
+external
+mobile-nixos
+result*
+*.img
+*.xml
+tasks
+doc

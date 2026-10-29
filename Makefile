@@ -266,11 +266,11 @@ deploy-switch-phosh:
 # Requires: git repo cloned on phone, phone reachable via ADB or WiFi SSH.
 rebuild-phosh-on-phone:
 	adb forward tcp:2222 tcp:22
-	tar -czf - --exclude='.git' --exclude='external' --exclude='result*' --exclude='*.img' --exclude='*.xml' . \
+	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='result*' --exclude='*.img' --exclude='*.xml' . \
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
-	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders ""'
+	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
 
 ## Update kernel flake pin ######################################################
 

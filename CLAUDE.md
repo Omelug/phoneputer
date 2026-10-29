@@ -10,7 +10,7 @@ Pracovní poznámky pro Claude. Kód a komentáře vždy anglicky, tento soubor 
 
 NixOS Mobile na **OnePlus 6 (enchilada, SDM845)**. Cíl: mutable NixOS s Phosh, vlastní kernel ze sdm845/linux, vše fixované na konkrétní verze, snadný rollback.
 
-Aktuální stav větve `znova_a_lepe`: **U-Boot funguje, fastboot funguje.** Boot chain: ABL → U-Boot (boot_a) → extlinux.conf → kernel+initrd → systemd. Veškeré budoucí aktualizace přes SSH (`nixos-rebuild boot`), žádný EDL. Další kroky: Phosh + vlastní kernel ze sdm845/linux.
+Aktuální stav větve `znova_a_lepe`: **NixOS bootuje přes Android boot.img** (kernel přímo v boot_a, ne U-Boot — U-Boot opuštěn kvůli UFS multi-LUN bug). Boot chain: ABL → kernel+initrd (boot_a) → stage-1 → systemd. Veškeré budoucí aktualizace přes `make deploy` nebo `make rebuild-phosh-on-phone`. Phosh konfig a sdm845-next kernel přidán jako `phoneputer-phosh` varianta v flake.
 
 ---
 
@@ -27,9 +27,11 @@ Aktuální stav větve `znova_a_lepe`: **U-Boot funguje, fastboot funguje.** Boo
 
 1. **Nespouštět spojení** – SSH výpadky jsou realita. Vždy preferovat `nixos-rebuild boot` (aplikuje při příštím restartu) před `switch`. Pro testování `nixos-rebuild test` (dočasné, nezmění boot entry).
 2. **Rollback** – NixOS generace to řeší nativně: `nixos-rebuild switch --rollback` nebo výběr generace v bootloaderu.
-3. **Phosh** jako mobilní DE místo GNOME.
-4. **Kernel ze sdm845/linux** – snadno zaměnitelný přes flake input, pinnovaný na commit hash.
-5. **Kompilace na mobilu** s ccache.
+3. ✅ **Phosh** jako mobilní DE místo GNOME — hotovo v `phoneputer-phosh` variantě.
+4. ✅ **Kernel ze sdm845/linux** – flake input `sdm845-linux`, codeberg sdm845-next, version auto-detected z Makefile.
+5. ✅ **Kompilace na mobilu** s ccache — `make rebuild-phosh-on-phone`, ccache enabled v `phosh.nix`.
+6. **mwlaboratories/mobile-nixos fork** (sdm845-bleeding-edge) – přidává 4G, přední kameru. Tři věci najednou: (1) novější firmware, (2) aktualizovaný kernel config s `CONFIG_QCOM_Q6V5_MSS` atd., (3) případně novější kernel src. Změna: v `flake.nix` přepnout `mobile-nixos` input na `github:mwlaboratories/mobile-nixos/sdm845-bleeding-edge`. Pak `kernel-sdm845-next.nix` upravit — `configfile` bude z jejich forku místo z upstream.
+7. **Aktualizace `doc/flash.md`** – aktuálně dokumentuje starý U-Boot přístup, potřebuje přepsat pro Android boot.img.
 
 ---
 

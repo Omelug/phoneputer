@@ -65,6 +65,14 @@ adb push nixos-system.img /dev/sda17
 
 ## ext4 filesystem na userdata corrupted (autoResize fail)
 
+**Příčina (kořenová):** ABL při každém bootu přes Android boot.img (kernel přímo v boot_a)
+**zapisuje celý GPT** (MBR + GPT header + partition entries) do LBA 0–33 userdata.
+To poškodí:
+- **blok 0, byte 1024**: ext4 primary superblock (GPT entries začínají na LBA 2 = byte 1024)
+- **bloky 1–3+**: Group Descriptor Table (GPT entries pokračují přes tyto bloky)
+
+Poškození nastane na **každém bootu** — nelze trvale opravit, jen při každém bootu opravovat.
+
 **Symptom v `/run/log/stage-1.log`:**
 ```
 NIXOS_SYSTEM: Block bitmap for group 0 is not in group. (block 541673029)
@@ -72,33 +80,110 @@ NIXOS_SYSTEM: UNEXPECTED INCONSISTENCY; RUN fsck MANUALLY.
 Command failed... `e2fsck -fp /dev/disk/by-label/NIXOS_SYSTEM` (4)
 ```
 
-**Příčina:** autoResize proběhl opakovaně při přerušených bootech a poškodil
-superblock. Nebo byl filesystem zapsán nesprávně (nesprávný `num_partition_sectors`
-v rawprogram XML — musí přesně odpovídat velikosti souboru).
+**Správné řešení: `e2fsck -b 32768 -fp`**
 
-**Řešení:** Reflashnout system.img. Pokud je ADB dostupné (stage-1 debug shell),
-EDL není potřeba:
+Záložní superblock je na bloku 32768 (a záložní GDT na 32769+). `e2fsck -b 32768 -fp`
+přečte zálohu a automaticky opraví primární superblock + GDT.
+
+Toto je implementováno v `tasks/fix_auto_resize.rb` — spouští se automaticky při každém bootu.
+
+**Proč NE `e2fsck -fy`:**
+Trigger "trying backup blocks" uprostřed běhu smaže všechny inode/block alokace → ztráta dat.
+
+**Proč NE `dd` pro obnovu superbloku:**
+Primary superblock je na byte **1024** bloku 0. Backup superblock je na byte **0** bloku 32768.
+`dd bs=4096` zkopíruje na špatný offset → "Bad magic number in super-block".
+
+---
+
+## Záložní GDT (blok 32769) je také poškozená
+
+**Příčina:** Pokud `resize2fs` proběhlo na poškozené filesystem, může propagovat corrupt
+primary GDT do záložních lokací. Blok 32769 pak obsahuje "EFI PART" místo ext4 GDT.
+
+**Symptom:** `e2fsck -b 32768 -fp` selže i po opravě superbloku.
+
+**Ruční oprava přes ADB (jednorázová):**
 ```bash
-# Zjisti device (sda17 nebo podobné):
-adb shell 'ls -la /dev/disk/by-label/NIXOS_SYSTEM'
-# Zapiš přímo:
-adb push nixos-system.img /dev/DEVICE
+# Na laptopu — extrahuj backup GDT z čistého system.img (split soubor p1):
+dd if=nixos-system-p1.img of=/tmp/gdt_backup.bin bs=4096 skip=32769 count=1
+
+# Zkopíruj na telefon:
+adb push /tmp/gdt_backup.bin /tmp/gdt_backup.bin
+
+# Na telefonu — zapiš na správnou pozici:
+adb shell 'dd if=/tmp/gdt_backup.bin of=/dev/sda17 bs=4096 seek=32769 conv=notrunc,fsync'
+
+# Ověř a oprav resize inode (může být invalid po corrupt operacích):
+adb shell 'e2fsck -y /dev/sda17'
 ```
 
-Po zápisu ověř:
+Po tomto se `e2fsck -b 32768 -fp` při příštích bootech chovat správně.
+
+---
+
+## "Resize inode not valid" po opravě GDT
+
+**Příčina:** Inode 7 (resize inode, používá resize2fs pro online resize) je nevalidní
+po corrupt resize operacích.
+
+**Řešení:**
 ```bash
-adb shell 'e2fsck -n /dev/sda17 2>&1 | tail -3'
+adb shell 'e2fsck -y /dev/sda17'
+```
+`-y` automaticky odpoví yes na všechny opravy, včetně resize inode.
+
+---
+
+## stage-1.log je prázdný (0 bytů)
+
+**Příčina:** Logging subsystem PID 1 (loader) selže velmi brzy, ještě před zápisem.
+
+**Workaround — přímé diagnostické příkazy přes ADB:**
+```bash
+adb shell 'blkid'                    # zobrazí ext4 label a UUID
+adb shell 'ps aux'                   # co běží
+adb shell 'mount'                    # co je namountováno
+adb shell 'cat /proc/cmdline'        # kernel cmdline
+adb shell 'ls /dev/disk/by-label/'   # kde je NIXOS_SYSTEM
 ```
 
-Pak rebootuj telefon z debug shellu:
+---
+
+## SSH přes ADB (bez WiFi)
+
+Pokud WiFi nefunguje, ale ADB je dostupné, SSH jde přes port forward:
+
 ```bash
-adb shell 'echo b > /proc/sysrq-trigger'
+# Na laptopu:
+adb forward tcp:2222 tcp:22
+ssh root@localhost -p 2222   # heslo: nixtheplanet
 ```
 
-**Prevence:** `num_partition_sectors` v `rawprogram_nixos.xml` musí být
-`filesize / 4096`. Ověřit:
+Vyžaduje `services.openssh.enable = true` v configuration.nix (je tam).
+
+---
+
+## Build selže kvůli Pi builderu (no network)
+
+Pi na 10.0.0.2 nemá přístup k cache.nixos.org → `nix build` selže.
+
+**Řešení — build jen lokálně bez Pi:**
 ```bash
-python3 -c "import os; s=os.path.getsize('nixos-system.img'); print(s//4096)"
+nix build --builders '' '.#nixosConfigurations.phoneputer.config.system.build.toplevel'
+```
+
+`--builders ''` vypne vzdálené buildery. Buildí se lokálně (aarch64 nativně na telefonu
+nebo přes QEMU emulátor na laptopu).
+
+Pro samotnou system closure (bez boot.img) je to rychlejší a nevyžaduje EDL reflash:
+```bash
+# Build closure:
+nix build --builders '' '.#nixosConfigurations.phoneputer.config.system.build.toplevel' --out-link /tmp/nixos-system
+
+# Deploy na běžící systém přes SSH:
+nix copy --to ssh://root@localhost:2222 /tmp/nixos-system
+ssh root@localhost -p 2222 'nix-env -p /nix/var/nix/profiles/system --set /tmp/nixos-system && /tmp/nixos-system/bin/switch-to-configuration switch'
 ```
 
 ---
@@ -112,3 +197,5 @@ adb shell tail -f /run/log/stage-1.log
 ```
 
 Requires `mobile.adbd.enable = true` in configuration.nix.
+
+Pokud je log prázdný → viz sekci "stage-1.log je prázdný" výše.

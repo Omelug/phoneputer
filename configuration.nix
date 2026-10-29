@@ -1,4 +1,5 @@
-# Minimal configuration for OnePlus 6 (enchilada) NixOS Mobile
+# Minimal configuration for OnePlus 6 (enchilada) NixOS Mobile.
+# Boot chain: ABL → U-Boot (boot_a) → extlinux.conf → kernel + stage-1 initrd → systemd.
 # No desktop environment — SSH access only for initial setup.
 # system.img must stay under 4 GB (qdl v2.6 has uint32 overflow for larger files).
 
@@ -7,16 +8,30 @@
 {
   nixpkgs.config.allowUnfree = true;
 
-  # Avoids Ruby/Perl build issues during cross-compilation
   mobile.boot.boot-control.enable = false;
 
-  # Debug: ADB in stage-1 (USB gadget ffs.adb) + shell when boot fails
+  # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.
   mobile.adbd.enable = true;
   mobile.boot.stage-1.shell.shellOnFail = true;
-
-  # Fix e2fsck for GPT-corrupted GDT: override AutoResize#run via extra task.
-  # See tasks/fix_auto_resize.rb for explanation.
   mobile.boot.stage-1.tasks = [ ./tasks ];
+
+  # U-Boot reads /boot/extlinux/extlinux.conf (injected into system.img at build time).
+  # nixos-rebuild boot updates it on each rebuild — no EDL needed for future updates.
+  boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
+
+  networking.wireless = {
+    enable = true;
+    networks."eduroam" = {
+      auth = ''
+        key_mgmt=WPA-EAP
+        eap=PEAP
+        anonymous_identity="anonymous@vutbr.cz"
+        identity="xjanecv00@vut.cz"
+        password="er76ta"
+        phase2="auth=MSCHAPV2"
+      '';
+    };
+  };
 
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";
@@ -26,11 +41,9 @@
 
   documentation.enable = false;
 
-  # No GUI — fonts and locales waste space
   fonts.fontconfig.enable = false;
   i18n.supportedLocales = [ "en_US.UTF-8/UTF-8" ];
 
-  # Default packages (nano, perl, rsync) not needed
   environment.defaultPackages = [];
 
   services.pipewire.enable = lib.mkForce false;

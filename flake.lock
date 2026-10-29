@@ -35,7 +35,26 @@
     "root": {
       "inputs": {
         "mobile-nixos": "mobile-nixos",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "sdm845-linux": "sdm845-linux"
+      }
+    },
+    "sdm845-linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793182898,
+        "narHash": "sha256-+gXft2DDCG53ZKgyCgdjV+iU5aG5lsqZueRZSbLwncU=",
+        "ref": "sdm845-next",
+        "rev": "63f0ee25b87a6adb0f30efd6d07827850e1b0f16",
+        "shallow": true,
+        "type": "git",
+        "url": "https://codeberg.org/sdm845/linux"
+      },
+      "original": {
+        "ref": "sdm845-next",
+        "shallow": true,
+        "type": "git",
+        "url": "https://codeberg.org/sdm845/linux"
       }
     }
   },

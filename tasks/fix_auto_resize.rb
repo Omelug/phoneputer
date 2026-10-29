@@ -1,23 +1,20 @@
-# Overrides Tasks::AutoResize#run to handle GPT-corrupted GDT.
+# Overrides Tasks::AutoResize#run to handle GPT-corrupted superblock+GDT.
 #
-# On OnePlus 6 (enchilada), ABL writes a GPT header to LBA 1 of userdata on
-# every boot, overwriting the ext4 Group Descriptor Table (GDT) at block 1.
+# On OnePlus 6 (enchilada), ABL writes a full GPT (MBR + header + entries) to
+# LBA 0-33 of userdata on every boot, corrupting:
+#   - block 0, byte 1024: ext4 primary superblock (GPT entries start at LBA 2 = byte 1024)
+#   - blocks 1-3+: Group Descriptor Table (GPT entries continue through these blocks)
 #
 # The correct repair sequence when e2fsck -fp fails twice:
-#   1. Restore the primary GDT (block 1) from the backup GDT (block 32769)
-#      using dd — before e2fsck sees the corrupt GDT.
-#   2. Run e2fsck -fy with the now-correct GDT so it repairs without data loss.
+#   Use e2fsck -b 32768 -fp: reads backup superblock (block 32768) and backup GDT
+#   (block 32769+), repairs primary superblock and GDT automatically.
 #
-# Why NOT e2fsck -b 32768: the backup superblock predates populateCommands and
-# would "repair" the filesystem to its empty mkfs.ext4 state.
-# Why NOT e2fsck -fy alone: e2fsck still reads the corrupt GDT first, then
-# during multi-pass repair it reinitialises bitmaps based on garbage GDT
-# values, effectively clearing all inode/block allocations.
-# Why dd block 32769 → 1: the backup GDT at 32769 is an exact copy of the
-# original primary GDT (same block bitmap/inode bitmap/inode table offsets),
-# untouched by ABL. Restoring it before e2fsck lets e2fsck find the correct
-# bitmaps and inode table, and only fix genuine inconsistencies.
-# 16 blocks covers GDT for up to ~1600 block groups (>200 GB @ 4096-byte blocks).
+# Why NOT e2fsck -fy: -fy mid-run "trying backup blocks" path clears all inode/block
+#   allocations when it switches to backup superblock — wipes all data.
+# Why NOT dd to restore block 0: primary superblock is at byte 1024 of block 0, but
+#   backup superblock is at byte 0 of block 32768 — dd bs=4096 copies to wrong offset.
+# Why -b 32768 -fp: e2fsck with -b reads backup at its actual location, aligns correctly,
+#   and -fp (preen) auto-repairs primary superblock+GDT from backup without wiping data.
 class Tasks::AutoResize
   def run()
     if @type.match(/^ext[234]$/)
@@ -25,22 +22,19 @@ class Tasks::AutoResize
         begin
           System.run_long_running("e2fsck", "-fp", @device)
         rescue System::CommandError
-          # First failure: may be exit 1 (fixed minor issue) or exit 4 (corrupt GDT).
+          # First failure: may be exit 1 (fixed minor issue) or exit 4 (corrupt).
           # Retry once — if exit 1, second run exits 0 and succeeds.
           begin
             System.run_long_running("e2fsck", "-fp", @device)
           rescue System::CommandError
-            # Two failures: GDT is genuinely corrupt (ABL wrote GPT to block 1).
-            # Step 1: restore primary GDT from backup before e2fsck touches anything.
-            $logger.info("e2fsck -fp failed twice — restoring GDT block 1 from backup at 32769...")
-            System.run("/bin/sh", "-c",
-              "dd if=#{@device.shellescape} of=#{@device.shellescape} bs=4096 skip=32769 seek=1 count=16"
-            )
-            # Step 2: e2fsck with correct GDT — now repairs only real inconsistencies.
-            $logger.info("GDT restored — running e2fsck -fy...")
-            System.run("/bin/sh", "-c",
-              "e2fsck -fy #{@device.shellescape}; s=$?; [ $s -le 2 ] && exit 0 || exit $s"
-            )
+            # Two failures: superblock+GDT corrupt (ABL wrote GPT to blocks 0-3).
+            # Use backup superblock at block 32768 to repair primary.
+            $logger.info("e2fsck -fp failed twice — repairing via backup superblock at 32768...")
+            begin
+              System.run_long_running("e2fsck", "-b", "32768", "-fp", @device)
+            rescue System::CommandError
+              $logger.warn("e2fsck -b 32768 -fp failed — proceeding to mount")
+            end
           end
         end
       end

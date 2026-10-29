@@ -10,7 +10,7 @@ Pracovní poznámky pro Claude. Kód a komentáře vždy anglicky, tento soubor 
 
 NixOS Mobile na **OnePlus 6 (enchilada, SDM845)**. Cíl: mutable NixOS s Phosh, vlastní kernel ze sdm845/linux, vše fixované na konkrétní verze, snadný rollback.
 
-Aktuální stav větve `znova_a_lepe`: přechod z GNOME → Phosh, výměna kernelu.
+Aktuální stav větve `znova_a_lepe`: **U-Boot funguje, fastboot funguje.** Boot chain: ABL → U-Boot (boot_a) → extlinux.conf → kernel+initrd → systemd. Veškeré budoucí aktualizace přes SSH (`nixos-rebuild boot`), žádný EDL. Další kroky: Phosh + vlastní kernel ze sdm845/linux.
 
 ---
 
@@ -142,13 +142,10 @@ git clone --depth 1 https://codeberg.org/sdm845/linux .claude/repos/sdm845-linux
 
 ---
 
-## Tutoriál (minimalistická aktuální verze)
+## Tutoriál
 
-Tutoriál v `readme.org` zachovat minimalistický – popisuje jen aktuální fungující stav.  
-**Nepřidávat** sekce pro věci, které ještě nefungují. Rozdělit na fáze:
-1. Flash (aktuální, fungující)
-2. Phosh + kernel (až bude hotové)
-3. 4G (odkaz na větev)
+Tutoriál je v `doc/flash.md` – popisuje jen aktuální fungující stav (EDL → U-Boot → SSH).  
+**Nepřidávat** sekce pro věci, které ještě nefungují.
 
 ---
 
@@ -165,93 +162,78 @@ make loader  # zkopíruje fhprg_op6t.bin z .venv (jednou)
 
 ---
 
-## Flash NixOS přes EDL (hlavní postup)
+## Flash NixOS přes EDL — aktuální postup (dva EDL sessions)
 
-Fastboot nefunguje (USB se v bootloader módu vůbec neenumeruje), ale EDL funguje.
-Proto flashujeme NixOS přímo přes EDL/qdl bez fastbootu.
+Celý postup je v `doc/flash.md`. Zde jen klíčové detaily.
 
-**Povinné kroky před flashováním NixOS (v readme.org předpokládal fastboot, my děláme přes EDL):**
-
-1. **Smazat DTBO partitions** – mainline kernel je nekompatibilní s OxygenOS DT overlays.
-   Pokud `dtbo_a`/`dtbo_b` obsahují OxygenOS data, kernel panikuje okamžitě po předání řízení z ABL,
-   ještě před inicializací displeje → vidíme jen boot logo navždy.
-   `make flash` to řeší automaticky (zapisuje `dtbo_empty.img` = 8 MB nul na LUN 4 sektor 330182).
-
-2. **Disable Android Verified Boot** – ABL porovnává hash `boot_a` s `vbmeta_a`.
-   Po výměně boot_a za NixOS hash nesedí → ABL odmítne bootovat nebo smyčkuje.
-   `make flash` to řeší automaticky (zapisuje `vbmeta_disabled.img` s flags=3 na LUN 4 sektor 330166).
-
-Oba soubory (`dtbo_empty.img`, `vbmeta_disabled.img`) generuje `make symlinks` automaticky.
-
-**Architektura partitionů pro NixOS Mobile:**
-- `boot_a` (LUN 4, sector 51334): kernel + initrd (boot.img) – 64 MB
+**Architektura partitionů:**
+- `boot_a` (LUN 4, sector 51334): **U-Boot** (668 KB) – ne NixOS kernel!
 - `dtbo_a` (LUN 4, sector 330182): musí být prázdné (nuly) pro mainline kernel
 - `vbmeta_a` (LUN 4, sector 330166): AVB metadata – flashujeme s verification disabled
 - `userdata` (LUN 0, sector 1601344): NixOS rootfs (system.img, label `NIXOS_SYSTEM`) – ~50 GB
-  - system_a je příliš malý (2.79 GB) pro NixOS, userdata je velký
-  - initrd hledá rootfs přes `/dev/disk/by-label/NIXOS_SYSTEM` → nezáleží na fyzické partici
 
-**Soubory:**
-- `rawprogram_nixos.xml` – flash descriptor (v gitu, projekt root)
-- `nixos-boot.img` → symlink na `mobile-nixos/result/boot.img` (gitignorovaný)
-- `nixos-system.img` → symlink na `mobile-nixos/result/system.img` (gitignorovaný)
-- `vbmeta_disabled.img` → symlink na `external/.../vbmeta_disabled.img` (generovaný)
-- `dtbo_empty.img` – 8 MB nul (generovaný)
-
-**Build (pokud chybí `mobile-nixos/result/`):**
+**Session 1 – system partition (userdata):**
 ```bash
-make build
+make flash-system   # Terminál 1
+adb reboot edl      # Terminál 2 – hned po spuštění qdl
+```
+Trvá ~5 min. `inject_extlinux.py` předem vloží `/boot/extlinux/extlinux.conf` do image
+(bootstrap: U-Boot potřebuje conf při prvním bootu, před aktivací NixOS).
+
+**Session 2 – U-Boot do boot_a:**
+```bash
+make flash-uboot    # Terminál 1
+adb reboot edl      # Terminál 2
+```
+Trvá ~15 sec. Flashuje U-Boot + vbmeta_disabled + dtbo_empty.
+
+**Po prvním bootu – SSH nebo fastboot:**
+```bash
+ssh root@<ip>       # heslo: nixtheplanet
+fastboot devices    # fastboot funguje přes U-Boot
 ```
 
-**Flash postup (Terminál 1 PŘED Terminálem 2):**
+**Všechny budoucí aktualizace – bez EDL:**
 ```bash
-# Terminál 1:
-make flash
-
-# Terminál 2 – hned po spuštění qdl (do 2 sekund):
-adb reboot edl
+nixos-rebuild boot --flake .#phoneputer   # na laptopu/telefonu
+# pak: reboot
 ```
 
-Flashování trvá ~2-5 minut (boot.img 37 MB + system.img 4.3 GB přes USB).  
-`readbackverify="false"` v XML → bez zpětné verifikace (rychlejší).
-
-**Po dokončení:**
+**Re-flash po novém buildu** (Nix mtime=1970 neumí Make detekovat změny):
 ```bash
-# Ověřit SSH (telefon se restartuje automaticky):
-ssh root@<ip>  # heslo: nixtheplanet
-# Nebo přes USB ADB:
-adb shell
+rm nixos-system-extlinux.img nixos-system-p*.img rawprogram_system_split.xml
+make flash-system
 ```
 
-**Oprava ABL (pokud by někdy bylo potřeba obnovit OxygenOS bootloader):**
+**Obnova OxygenOS bootloaderu:**
 ```bash
-# Terminál 1:
-make edl-restore
-# Terminál 2: adb reboot edl
+make edl-restore    # Terminál 1
+adb reboot edl      # Terminál 2
 ```
 
----
+## U-Boot — klíčové detaily
 
-## U-Boot (budoucí zlepšení — až bude SSH funkční)
-
-Soubor: `external/binaries/u-boot-oneplus-enchilada.img` (Android boot image, 668 KB)  
+Soubor: `external/binaries/u-boot-oneplus-enchilada.img`  
 Zdroj: https://gitlab.postmarketos.org/tauchgang/u-boot/-/jobs/1616175  
 Obsahuje: fastboot, extlinux distro boot, EFI/UEFI.
 
-**Jak funguje:** U-Boot jde do `boot_a` místo NixOS kernelu. ABL ho loaduje normálně.
-U-Boot pak scanuje UFS disky pro `/boot/extlinux/extlinux.conf` a bootuje z něj.
+**Jak funguje:** ABL loaduje U-Boot z `boot_a`. U-Boot scanuje UFS pro `/boot/extlinux/extlinux.conf`
+na userdata a bootuje kernel+initrd z Nix store.
 
-**Proč to chceme:** Po jednom EDL flashnutí U-Boot → veškeré budoucí aktualizace kernelu
-jen přes SSH (`nixos-rebuild boot`), žádný EDL. Taky funkční fastboot přes USB.
+**Proč U-Boot místo přímého kernelu v boot_a:**
+- Po jednom EDL flashnutí U-Boot → všechny budoucí aktualizace jen přes SSH
+- ABL při Android boot.img path (kernel přímo v boot_a) **zapisuje GPT header do LBA 1 userdata** → poškozuje ext4 GDT blok 1. S U-Boot v boot_a ABL userdata vůbec nesahá.
+- Fastboot přes USB funguje (v Android ABL bootloader mode USB vůbec neenumeruje)
 
-**Potřebné změny v configuration.nix:**
+**Nutné v configuration.nix** (mobile-nixos to defaultně zakazuje):
 ```nix
-boot.loader.generic-extlinux-compatible.enable = true;
-# odebrat mobile system type android boot image (kernel bude v /boot na userdata)
+boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
 ```
 
-**Flash U-Boot přes EDL** (přidat target do Makefile až bude potřeba):
-- LUN 4, sector 51334 (stejný jako boot_a) — `physical_partition_number="4"`
+**inject_extlinux.py** – bootstrap script (spouštěn z Makefile):
+- Najde kernel (`Image.gz`) a initrd v Nix store uvnitř system.img přes `debugfs`
+- Přečte cmdline z `mobile-nixos/result/boot.img` Android headeru (offset 64, 512 bytů)
+- Zapíše `/boot/extlinux/extlinux.conf` přes `debugfs -w`
 
 ---
 

@@ -1,5 +1,0 @@
-<?xml version="1.0" ?>
-<data>
-  <!-- Only reflash boot_a — use when system.img is intact but initrd needs updating -->
-  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="nixos-boot.img" label="boot_a" num_partition_sectors="9159" partofsingleimage="false" physical_partition_number="4" readbackverify="false" sparse="false" start_byte_hex="0xc886000" start_sector="51334" />
-</data>

@@ -1,8 +1,20 @@
 # Overrides the sdm845-mainline kernel with the codeberg sdm845-next source.
-# Version is read from the kernel Makefile at eval time so it tracks branch updates.
-# Config: reuses config.aarch64 from mobile-nixos sdm845-mainline; make oldconfig handles drift.
-{ lib, pkgs, mobile-nixos-src, sdm845-linux, ... }:
+# Version is read from the kernel Makefile + localversion* files + CONFIG_LOCALVERSION.
+# Config: extracted from BengalOS linux-sdm845 .deb (7.2.0, tested for SDM845).
+# Strict validation disabled — BengalOS config uses nftables (NETFILTER_XTABLES_LEGACY=n)
+# so IP6_NF_RAW/IP_NF_RAW can't be satisfied; mobile-nixos doesn't need them for phones.
+{ lib, pkgs, sdm845-linux, ... }:
 let
+  # Wrapper scripts: single-path executables (no spaces) that ccache can front.
+  # kernel Makefile treats CC value as a make target — spaces would split it into two.
+  mkCcacheWrapper = name: wrapped: pkgs.writeShellScript name ''
+    export CCACHE_DIR=/var/cache/ccache
+    export CCACHE_UMASK=007
+    exec ${pkgs.ccache}/bin/ccache ${wrapped} "$@"
+  '';
+  ccacheCC     = mkCcacheWrapper "cc"     "${pkgs.stdenv.cc}/bin/${pkgs.stdenv.cc.targetPrefix}cc";
+  ccacheHostCC = mkCcacheWrapper "hostcc" "${pkgs.buildPackages.stdenv.cc}/bin/${pkgs.buildPackages.stdenv.cc.targetPrefix}cc";
+
   kVersion =
     let
       lines = lib.splitString "\n" (builtins.readFile "${sdm845-linux}/Makefile");
@@ -10,16 +22,48 @@ let
         let l = lib.findFirst (s: lib.hasPrefix "${name} = " s) null lines;
         in if l == null then "" else lib.removePrefix "${name} = " (lib.removeSuffix "\r" l);
       extra = get "EXTRAVERSION";
-    in "${get "VERSION"}.${get "PATCHLEVEL"}.${get "SUBLEVEL"}${extra}";
+      # Collect all localversion* files from the kernel root (e.g. localversion-next)
+      localversion = lib.concatStrings (
+        map (name: lib.fileContents "${sdm845-linux}/${name}")
+          (builtins.filter
+            (name: lib.hasPrefix "localversion" name)
+            (builtins.attrNames (builtins.readDir "${sdm845-linux}")))
+      );
+      # CONFIG_LOCALVERSION from the config file (e.g. "-sdm845")
+      cfgLines = lib.splitString "\n" (builtins.readFile ./kernel/sdm845-bengalos.config);
+      cfgLv = lib.findFirst (s: lib.hasPrefix "CONFIG_LOCALVERSION=" s) null cfgLines;
+      configLocalVersion = if cfgLv == null then "" else
+        lib.removeSuffix ''"'' (lib.removePrefix ''CONFIG_LOCALVERSION="'' cfgLv);
+    in "${get "VERSION"}.${get "PATCHLEVEL"}.${get "SUBLEVEL"}${extra}${localversion}${configLocalVersion}";
 in
 {
+  # BengalOS config uses nftables (NETFILTER_XTABLES_LEGACY=n), so IP6_NF_RAW/IP_NF_RAW
+  # cannot be satisfied. Override the overlay to skip all structured config validation.
+  nixpkgs.overlays = lib.mkAfter [(final: super: {
+    systemBuild-structuredConfig = _version: {};
+    net-tools = super.nettools;       # mobile-nixos builder.nix:29; nixpkgs renamed net-tools→nettools
+    svgo = super.nodePackages.svgo;   # mobile-nixos gui-assets; svgo moved to top-level after nixpkgs 2025-06
+    libx11 = super.xorg.libX11;      # mobile-nixos initrd-boot-gui.nix:19; top-level alias removed
+  })];
+
+  mobile.boot.stage-1.kernel.useStrictKernelConfig = lib.mkForce false;
+
   mobile.boot.stage-1.kernel.package = lib.mkForce (pkgs.callPackage ({ mobile-nixos, ... }:
     mobile-nixos.kernel-builder {
       version = kVersion;
-      configfile = "${mobile-nixos-src}/devices/families/sdm845-mainline/kernel/config.aarch64";
+      configfile = ./kernel/sdm845-bengalos.config;
       src = sdm845-linux;
-      isModular = false;
+      isModular = true;
       isCompressed = "gz";
+      # MSM DRM generates headers via Python; modules compressed with zstd
+      nativeBuildInputs = [ pkgs.python3 pkgs.zstd pkgs.ccache ];
+      # Override CC/HOSTCC with wrapper scripts (single path, no spaces — kernel Makefile
+      # treats CC as a make target and would break on "ccache /path/gcc").
+      # Builder appends our makeFlags after its own, so these override the defaults.
+      makeFlags = [
+        "CC=${ccacheCC}"
+        "HOSTCC=${ccacheHostCC}"
+      ];
     }
   ) {});
 }

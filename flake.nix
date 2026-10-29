@@ -5,7 +5,12 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     mobile-nixos = {
-      url = "github:mobile-nixos/mobile-nixos";
+      url = "github:mwlaboratories/mobile-nixos/sdm845-bleeding-edge";
+      flake = false;
+    };
+
+    bengalos-firmware = {
+      url = "git+https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware";
       flake = false;
     };
 
@@ -17,7 +22,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, ... }:
+  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, ... }:
     let
       system = "aarch64-linux";
       baseModules = [
@@ -36,10 +41,7 @@
         # First deploy needs EDL flash; subsequent updates via: make deploy-phosh
         phoneputer-phosh = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = {
-            mobile-nixos-src = mobile-nixos;
-            inherit sdm845-linux;
-          };
+          specialArgs = { inherit sdm845-linux bengalos-firmware; };
           modules = baseModules ++ [
             ./phosh.nix
             ./kernel-sdm845-next.nix

@@ -1,7 +1,7 @@
 # Phosh DE for phoneputer-phosh variant.
 # Requires a normal user — Phosh can't run as root.
 # WiFi: NetworkManager replaces wpa_supplicant; configure eduroam via Phosh settings after boot.
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, bengalos-firmware, ... }:
 {
   users.users.nixos = {
     isNormalUser = true;
@@ -18,6 +18,14 @@
     user = "nixos";
     group = "users";
   };
+
+  # BengalOS firmware for SDM845 — includes a630_zap.mbn (GPU shader) needed for Phosh/phoc
+  hardware.firmware = [
+    (pkgs.runCommand "bengalos-firmware-sdm845" {} ''
+      mkdir -p $out/lib/firmware
+      cp -r ${bengalos-firmware}/sdm845/firmware/* $out/lib/firmware/
+    '')
+  ];
 
   hardware.sensor.iio.enable = true;
 

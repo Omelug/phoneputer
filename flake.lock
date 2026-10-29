@@ -1,17 +1,34 @@
 {
   "nodes": {
+    "bengalos-firmware": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791528530,
+        "narHash": "sha256-b5P5YuyonjpZ1FnLG1Sn3/AHwChsJzRXlJteN8JFTiM=",
+        "ref": "refs/heads/main",
+        "rev": "b923976a5a60bae1d7e503b441f5d59018826c6b",
+        "revCount": 28,
+        "type": "git",
+        "url": "https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware"
+      }
+    },
     "mobile-nixos": {
       "flake": false,
       "locked": {
-        "lastModified": 1749499850,
-        "narHash": "sha256-Fyy9ySTJ7jJ7z2h5+KHJU6OUhPJvy12OlVOichkwmZ0=",
-        "owner": "mobile-nixos",
+        "lastModified": 1771796702,
+        "narHash": "sha256-PR0nXZ9kOYA+puqC8owO2ozTjNBDshqZmqbFtOe6jCg=",
+        "owner": "mwlaboratories",
         "repo": "mobile-nixos",
-        "rev": "26faf325d6efb169e2e4a2c435346b46c19d08bc",
+        "rev": "65b914fe1e3d59d83ef1933396e20465a12393a3",
         "type": "github"
       },
       "original": {
-        "owner": "mobile-nixos",
+        "owner": "mwlaboratories",
+        "ref": "sdm845-bleeding-edge",
         "repo": "mobile-nixos",
         "type": "github"
       }
@@ -34,6 +51,7 @@
     },
     "root": {
       "inputs": {
+        "bengalos-firmware": "bengalos-firmware",
         "mobile-nixos": "mobile-nixos",
         "nixpkgs": "nixpkgs",
         "sdm845-linux": "sdm845-linux"
@@ -46,13 +64,12 @@
         "narHash": "sha256-+gXft2DDCG53ZKgyCgdjV+iU5aG5lsqZueRZSbLwncU=",
         "ref": "sdm845-next",
         "rev": "63f0ee25b87a6adb0f30efd6d07827850e1b0f16",
-        "shallow": true,
+        "revCount": 1481951,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       },
       "original": {
         "ref": "sdm845-next",
-        "shallow": true,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       }

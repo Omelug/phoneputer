@@ -226,8 +226,8 @@ deploy:
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link result-system
 	adb forward tcp:2222 tcp:22
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost result-system
 	@SYSTEM=$$(readlink -f result-system) && \
+	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
@@ -237,8 +237,8 @@ deploy-switch:
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link result-system
 	adb forward tcp:2222 tcp:22
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost result-system
 	@SYSTEM=$$(readlink -f result-system) && \
+	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration switch"
 
@@ -246,8 +246,8 @@ deploy-phosh:
 	nix build '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
 		--out-link result-system-phosh
 	adb forward tcp:2222 tcp:22
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost result-system-phosh
 	@SYSTEM=$$(readlink -f result-system-phosh) && \
+	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
@@ -256,8 +256,8 @@ deploy-switch-phosh:
 	nix build '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
 		--out-link result-system-phosh
 	adb forward tcp:2222 tcp:22
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost result-system-phosh
 	@SYSTEM=$$(readlink -f result-system-phosh) && \
+	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration switch"
 
@@ -266,10 +266,9 @@ deploy-switch-phosh:
 # Requires: git repo cloned on phone, phone reachable via ADB or WiFi SSH.
 rebuild-phosh-on-phone:
 	adb forward tcp:2222 tcp:22
-	rsync -av --exclude='.git' --exclude='mobile-nixos' --exclude='external' --exclude='result*' \
-		--exclude='*.img' --exclude='*.xml' \
-		-e 'ssh -p 2222 -o StrictHostKeyChecking=no' \
-		./ root@localhost:/root/phoneputer/
+	tar -czf - --exclude='.git' --exclude='external' --exclude='result*' --exclude='*.img' --exclude='*.xml' . \
+		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders ""'
 

@@ -15,9 +15,8 @@
     };
 
     # sdm845/linux community kernel — pin via: make update-kernel
-    # shallow=1: fetches only the tree (~50 MB), not full git history (~2 GB)
     sdm845-linux = {
-      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next&shallow=1";
+      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next";
       flake = false;
     };
   };

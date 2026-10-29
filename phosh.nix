@@ -39,6 +39,7 @@
     epiphany       # browser
     gnome-console  # terminal
     megapixels     # camera
+    rsync          # needed by rebuild-phosh-on-phone Makefile target
   ];
 
   # Build on phone with ccache for fast monthly kernel updates (nix build --builders '')

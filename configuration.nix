@@ -54,6 +54,7 @@
 
   environment.systemPackages = with pkgs; [
     curl
+    git
   ];
 
   services.udev.extraRules = ''

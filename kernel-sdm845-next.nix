@@ -64,6 +64,10 @@ in
         "CC=${ccacheCC}"
         "HOSTCC=${ccacheHostCC}"
       ];
+      # mobile-nixos kernel-builder omits depmod; run it explicitly so modprobe works.
+      postInstall = ''
+        ${pkgs.buildPackages.kmod}/bin/depmod -b $out ${kVersion}
+      '';
     }
   ) {});
 }

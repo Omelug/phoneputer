@@ -39,12 +39,20 @@ def find_store_entry(image: str, pattern: str, label: str) -> str:
 
 def read_boot_cmdline(image_path: str) -> str:
     """Extract kernel cmdline from the Android boot.img built alongside system.img."""
-    # Resolve relative to the project root (directory containing system.img or extlinux.img)
-    project = os.path.dirname(os.path.abspath(image_path))
-    boot_img = os.path.join(project, "mobile-nixos", "result", "boot.img")
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    # Check new results/ layout first, fall back to old mobile-nixos/ layout
+    for candidate in [
+        os.path.join(script_dir, "results", "result-mobile", "boot.img"),
+        os.path.join(script_dir, "mobile-nixos", "result", "boot.img"),
+    ]:
+        if os.path.exists(candidate):
+            boot_img = candidate
+            break
+    else:
+        boot_img = ""
     fallback = "console=tty1 loglevel=4 lsm=landlock,yama,bpf"
-    if not os.path.exists(boot_img):
-        print(f"  boot.img not found at {boot_img}, using default cmdline")
+    if not boot_img:
+        print("  boot.img not found (checked results/result-mobile/ and mobile-nixos/result/), using default cmdline")
         return fallback
     with open(boot_img, "rb") as f:
         header = f.read(576)

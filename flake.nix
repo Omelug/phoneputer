@@ -24,8 +24,15 @@
   outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, ... }:
     let
       system = "aarch64-linux";
+      # Apply local patch to upstream mobile-nixos (e2fsck GPT fix for enchilada).
+      # Patch is tracked here so no fork is needed — upstream is used as-is via flake input.
+      mobile-nixos-patched = nixpkgs.legacyPackages."x86_64-linux".applyPatches {
+        name = "mobile-nixos-patched";
+        src = mobile-nixos;
+        patches = [ ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch ];
+      };
       baseModules = [
-        (import "${mobile-nixos}/lib/configuration.nix" { device = "oneplus-enchilada"; })
+        (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
         ./configuration.nix
       ];
     in {

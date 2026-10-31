@@ -24,14 +24,13 @@
   # at boot so the session is immediately active, no VT switch needed.
   systemd.services.phosh.serviceConfig.TTYPath = lib.mkForce "/dev/tty1";
   systemd.services.phosh.serviceConfig.UtmpIdentifier = lib.mkForce "tty1";
-  # Disable getty on TTY1 so phosh can take exclusive control (StandardInput=tty-fail)
+  # Disable getty and autovt on TTY1 — both fight phosh for exclusive TTY1 access
   systemd.services."getty@tty1".enable = false;
+  systemd.services."autovt@tty1".enable = false;
+  # Prevent logind from auto-spawning any VTs (phone has no physical VT switcher)
+  services.logind.extraConfig = "NAutoVTs=0\nReserveVT=0";
 
-  # ponytail: GPU zap shader fails on enchilada (fw path right, kernel still -ENOENT),
-  # pixman software renderer. Investigate once Phosh renders.
-  systemd.services.phosh.environment.WLR_RENDERER = "pixman";
-
-  # BengalOS firmware for SDM845 — includes a630_zap.mbn (GPU shader) needed for Phosh/phoc
+  # BengalOS firmware for SDM845 — includes a630_zap.mbn (GPU shader) needed for Phosh/phoc.
   # compressFirmware = false: kernel wants a630_zap.mbn uncompressed, not .zst
   hardware.firmware = [
     ((pkgs.runCommand "bengalos-firmware-sdm845" {} ''
@@ -40,12 +39,28 @@
     '') // { compressFirmware = false; })
   ];
 
-  # adreno zap shader uses request_firmware_direct (no udev fallback) and probes
-  # before udev can set firmware_class.path via modprobe. Set it via cmdline so
-  # it's live before any driver probes.
+  # adreno zap shader probes early (stage-1) — firmware_class.path must be in cmdline
+  # so it's set before any driver probes. Points to combined nix store firmware (stage-2+).
   boot.kernelParams = [ "firmware_class.path=${config.hardware.firmware}/lib/firmware" ];
 
+  # a630_zap.mbn in stage-1 initrd: adreno probes at t≈2s before nix store mounts.
+  # firmware_class.path points to nix store (unavailable in initrd), so put the
+  # zap shader directly in the initrd where the kernel's default /lib/firmware lookup works.
+  mobile.boot.stage-1.firmware = [
+    (pkgs.runCommand "a630-zap-enchilada-initrd" {} ''
+      mkdir -p $out/lib/firmware/qcom/sdm845/OnePlus/enchilada
+      cp ${bengalos-firmware}/sdm845/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn \
+         $out/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn
+    '')
+  ];
+
   hardware.sensor.iio.enable = true;
+
+  # Disable Phosh lock screen — passcode not usable on this device
+  programs.dconf.enable = true;
+  programs.dconf.profiles.user.databases = [{
+    settings."org/gnome/desktop/screensaver".lock-enabled = false;
+  }];
 
   # PipeWire off (from configuration.nix), use PulseAudio
   # ponytail: if audio is silent in Phosh, select "Speakers Output" in sound settings
@@ -57,24 +72,50 @@
     epiphany       # browser
     gnome-console  # terminal
     megapixels     # camera
+    htop
     rsync          # needed by rebuild-phosh-on-phone Makefile target
   ];
 
-  # Synaptics S3706B touchscreen: rmi_core + rmi_i2c need to load before Phosh.
-  # modules.dep is missing from the kernel build (depmod not run at build time),
-  # so modprobe/boot.kernelModules don't work — use insmod with full .ko.zst paths.
-  systemd.services.rmi-touch-modules = {
-    description = "Load Synaptics RMI4 touchscreen modules";
-    wantedBy = [ "phosh.service" ];
-    before = [ "phosh.service" ];
+  # modules.dep missing from kernel build — generate it in /run so modprobe works.
+  # Kernel dir is read-only in the Nix store; tmpfs /run/modules holds the dep files.
+  systemd.services.generate-modules-dep = {
+    description = "Generate modules.dep in tmpfs (missing from kernel build)";
+    wantedBy = [ "sysinit.target" ];
+    before = [ "sysinit.target" ];
     unitConfig.DefaultDependencies = false;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "rmi-touch-modules" ''
-        mdir=/run/booted-system/kernel-modules/lib/modules/$(uname -r)/kernel
-        ${pkgs.kmod}/bin/insmod "$mdir/drivers/input/rmi4/rmi_core.ko.zst" 2>/dev/null || true
-        ${pkgs.kmod}/bin/insmod "$mdir/drivers/input/rmi4/rmi_i2c.ko.zst" 2>/dev/null || true
+      ExecStart = pkgs.writeShellScript "gen-modules-dep" ''
+        kver=$(uname -r)
+        src=/run/booted-system/kernel-modules/lib/modules/$kver
+        dst=/run/modules/lib/modules/$kver
+        mkdir -p "$dst"
+        ln -sf "$src/kernel" "$dst/kernel"
+        for f in "$src"/modules.*; do cp "$f" "$dst/"; done
+        ${pkgs.kmod}/bin/depmod -b /run/modules "$kver"
+      '';
+    };
+  };
+
+  # Load touchscreen (rmi_i2c) and WiFi (ath10k_snoc) via modprobe with generated dep.
+  # ath10k_snoc pulls in: cfg80211, mac80211, ath, ath10k_core, qrtr, rfkill automatically.
+  # qrtr must be loaded before qrtr-ns.service (started by sdm845-modem quirk).
+  systemd.services.load-phone-modules = {
+    description = "Load touchscreen and WiFi kernel modules";
+    wantedBy = [ "network-pre.target" "phosh.service" ];
+    before = [ "network-pre.target" "phosh.service" ];
+    after = [ "generate-modules-dep.service" ];
+    requires = [ "generate-modules-dep.service" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "load-phone-modules" ''
+        mp="${pkgs.kmod}/bin/modprobe --dirname /run/modules"
+        $mp rmi_i2c     || true
+        $mp pmi8998_fg  || true
+        $mp ath10k_snoc || true
       '';
     };
   };

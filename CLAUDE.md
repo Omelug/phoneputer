@@ -2,7 +2,13 @@
 
 Pracovní poznámky pro Claude. Kód a komentáře vždy anglicky, tento soubor česky.
 
-**Troubleshooting:** [.claude/TROUBLESHOOTING.md](.claude/TROUBLESHOOTING.md)
+**Troubleshooting:** [doc/TROUBLESHOOTING.md](doc/TROUBLESHOOTING.md)
+
+**Debugging:** [doc/DEBUGGING.md](doc/DEBUGGING.md) — logy, flagy, stage-1 debug
+
+**Debug logy:** `debug/` — ukládat vždy logy z telefonu sem (`journalctl`, `dmesg`). Gitignorováno kromě `debug/debug_road.md`. Před každou relací přečíst `debug/debug_road.md`.
+
+**RoadMap** [.claude/ROADMAP.md](.claude/ROADMAP.md)
 
 ---
 
@@ -116,12 +122,47 @@ na phosh modul z mobile-nixos (ověřit aktuální API).
 ## Klonované repozitáře (bez historie)
 
 Udržovat v `.claude/repos/` (shallow clones pro referenci):
-```bash
-git clone --depth 1 https://github.com/mobile-nixos/mobile-nixos .claude/repos/mobile-nixos
-git clone --depth 1 https://codeberg.org/sdm845/linux .claude/repos/sdm845-linux  # velký! zvážit
-```
+
+| `.claude/repos/` složka | Odpovídá odkazu v kódu / CLAUDE.md |
+|--------------------------|-------------------------------------|
+| `bengalos-firmware` | flake input `bengalos-firmware` (salsa BengalOS pkgs) |
+| `bengalos-recipes` | Zdroje tabulka: BengalOS recipes (referenční, není ve flake) |
+| `linux-sdm845` | flake input `sdm845-linux` (codeberg sdm845/linux) |
+| `mwlaboratories-phoneputer` | Zdroje tabulka: phoneputer 4G větev (referenční, není ve flake) |
 
 **Pozor**: sdm845/linux je 3.1 GB i se shallow clone – neklonovat lokálně, jen browsovat online.
+
+## mobile-nixos — přístupy bez forku
+
+`mobile-nixos` je čistý flake input z `github:mwlaboratories/mobile-nixos/sdm845-bleeding-edge`.
+Lokální úpravy jsou uloženy jako patche v `patches/` a aplikovány přes `applyPatches` ve `flake.nix`.
+
+```
+patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch   ← e2fsck backup superblock fix pro GPT disk
+```
+
+Pro přidání nové úpravy:
+1. Udělat diff: `git diff > patches/mobile-nixos-XXXX-popis.patch`
+2. Přidat patch do seznamu v `flake.nix` (`mobile-nixos-patched.patches`)
+3. `mobile-nixos/` lokální klon **není potřeba** — lze smazat po `make init-results`
+
+## Výsledky buildu — results/
+
+Všechny Makefile výstupy jdou do `results/` (gitignorováno):
+
+```
+results/result-mobile/       ← nix build android-fastboot-images
+results/result-system-phosh/ ← nix build system.toplevel
+results/nixos-system.img     ← symlink → result-mobile/system.img
+results/nixos-boot.img       ← symlink → result-mobile/boot.img
+results/nixos-system-extlinux.img ← system.img + injected extlinux.conf
+results/nixos-system-p1.img, -p2.img ← split pro EDL flash
+results/vbmeta_disabled.img  ← symlink → external/decrypted-ops/
+results/uboot.img             ← symlink → external/binaries/u-boot...
+results/oxygenos/            ← OxygenOS zip + decrypted-ops
+```
+
+Při prvním použití nového Makefile: `make init-results` přesune existující soubory.
 
 ---
 

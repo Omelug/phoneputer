@@ -14,6 +14,8 @@ EOF
 
   nmcli connection add type wifi ifname wlan0 con-name eduroam ssid eduroam wifi-sec.key-mgmt wpa-eap 802-1x.eap peap 802-1x.phase2-auth mschapv2 802-1x.identity "xjanecv00@vutbr.cz" 802-1x.password "er76ta" 802-1x.anonymous-identity "anonymous@vutbr.cz"
 
+ nix --extra-experimental-features "nix-command flakes" build '.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-fastboot-images' --out-link /tmp/mn-result
+
 Copyright (c) 2025 phoneputer contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

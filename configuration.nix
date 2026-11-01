@@ -6,14 +6,6 @@
 { config, lib, pkgs, ... }:
 
 {
-  # mobile-nixos builder.nix references names that were renamed/moved in nixpkgs.
-  # These aliases are needed by both phoneputer and phoneputer-phosh variants.
-  nixpkgs.overlays = [(final: super: {
-    net-tools = super.nettools;
-    svgo = super.nodePackages.svgo;
-    libx11 = super.xorg.libX11;
-  })];
-
   time.timeZone = "Europe/Prague";
 
   nixpkgs.config.allowUnfree = true;
@@ -22,6 +14,11 @@
   nixpkgs.config.permittedInsecurePackages = [ "olm-3.2.16" ];
 
   mobile.boot.boot-control.enable = false;
+
+  # nixpkgs 2026-10+ device-tree.nix reads kernel.buildDTBs; mobile-nixos kernels don't set it.
+  nixpkgs.overlays = [(final: super: {
+    systemBuild-structuredConfig = _version: {};
+  })];
 
   # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.
   mobile.adbd.enable = true;
@@ -32,19 +29,22 @@
   # nixos-rebuild boot updates it on each rebuild — no EDL needed for future updates.
   boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
 
-  networking.wireless = {
-    enable = true;
-    # WIFI_EDUROAM_PASSWORD injected from age-decrypted secretsFile at boot.
-    secretsFile = config.age.secrets.wifi-eduroam.path;
-    networks."eduroam" = {
-      auth = ''
-        key_mgmt=WPA-EAP
-        eap=PEAP
-        anonymous_identity="anonymous@vutbr.cz"
-        identity="xjanecv00@vut.cz"
-        password=ext:WIFI_EDUROAM_PASSWORD
-        phase2="auth=MSCHAPV2"
-      '';
+  # WIFI_EDUROAM_PASSWORD injected from age-decrypted environmentFile at activation.
+  networking.networkmanager.ensureProfiles = {
+    environmentFiles = [ config.age.secrets.wifi-eduroam.path ];
+    profiles."eduroam" = {
+      connection = { id = "eduroam"; type = "wifi"; };
+      wifi = { mode = "infrastructure"; ssid = "eduroam"; };
+      wifi-security = { key-mgmt = "wpa-eap"; };
+      "802-1x" = {
+        eap = "peap";
+        anonymous-identity = "anonymous@vutbr.cz";
+        identity = "xjanecv00@vut.cz";
+        password = "$WIFI_EDUROAM_PASSWORD";
+        phase2-auth = "mschapv2";
+      };
+      ipv4 = { method = "auto"; };
+      ipv6 = { method = "auto"; };
     };
   };
 

@@ -47,7 +47,7 @@ in
 
   mobile.boot.stage-1.kernel.useStrictKernelConfig = lib.mkForce false;
 
-  mobile.boot.stage-1.kernel.package = lib.mkForce (pkgs.callPackage ({ mobile-nixos, ... }:
+  mobile.boot.stage-1.kernel.package = lib.mkForce ((pkgs.callPackage ({ mobile-nixos, ... }:
     mobile-nixos.kernel-builder {
       version = kVersion;
       configfile = ./kernel/sdm845-bengalos.config;
@@ -55,6 +55,9 @@ in
       patches = [ ./patches/kernel-0001-bq27xxx-add-0x7411-device-type-for-oneplus6.patch ];
       isModular = true;
       isCompressed = "gz";
+      # nixpkgs 2026-10+ removed platform.linux-kernel from stdenv.hostPlatform;
+      # pass kernelTarget explicitly to bypass the broken default in kernel-builder.
+      kernelTarget = "Image.gz";
       # MSM DRM generates headers via Python; modules compressed with zstd
       nativeBuildInputs = [ pkgs.python3 pkgs.zstd pkgs.ccache pkgs.buildPackages.dtc ];
       # Override CC/HOSTCC with wrapper scripts (single path, no spaces — kernel Makefile
@@ -73,5 +76,8 @@ in
           '/soc@0/spmi@c440000/pmic@2/fuel-gauge@4000' status okay
       '';
     }
-  ) {});
+  ) {}).overrideAttrs (old: {
+    # nixpkgs 2026-10+ device-tree.nix requires kernel.buildDTBs (true = DTBs present in $out/dtbs/)
+    passthru = (old.passthru or {}) // { buildDTBs = true; };
+  }));
 }

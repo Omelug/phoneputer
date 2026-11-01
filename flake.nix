@@ -47,7 +47,10 @@
       mobile-nixos-patched = nixpkgs.legacyPackages.${system}.applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
-        patches = [ ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch ];
+        patches = [
+          ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch
+          ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
+        ];
       };
       baseModules = [
         (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })

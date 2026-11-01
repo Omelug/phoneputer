@@ -55,7 +55,13 @@ DESKTOP
   '';
 in
 {
-  # libcamera overlay removed — stock nixpkgs libcamera 0.5.0 works (3 cameras detected).
+  # IPA calibration YAML for imx519/imx376/imx371 — from postmarketOS pmaports via BengalOS.
+  # LIBCAMERA_IPA_CONFIG_PATH makes libcamera search /etc/libcamera/ipa/<module>/ first.
+  # imx371 (front) still shows wrong colours — needs quad-Bayer CFA patch (libcamera 0.7.2+).
+  environment.etc."libcamera/ipa/simple/imx519.yaml".source = ./libcamera-ipa/imx519.yaml;
+  environment.etc."libcamera/ipa/simple/imx376.yaml".source = ./libcamera-ipa/imx376.yaml;
+  environment.etc."libcamera/ipa/simple/imx371.yaml".source = ./libcamera-ipa/imx371.yaml;
+  environment.sessionVariables.LIBCAMERA_IPA_CONFIG_PATH = "/etc/libcamera/ipa";
 
   age.secrets.nixos-password = {
     file = ./secrets/nixos-password.age;
@@ -72,7 +78,7 @@ in
   networking.wireless.enable = lib.mkForce false;
   networking.networkmanager.enable = true;
 
-  services.xserver.desktopManager.phosh = {
+  services.desktopManager.phosh = {
     enable = true;
     user = "nixos";
     group = "users";
@@ -92,7 +98,7 @@ in
   systemd.services."getty@tty1".enable = false;
   systemd.services."autovt@tty1".enable = false;
   # Prevent logind from auto-spawning any VTs (phone has no physical VT switcher)
-  services.logind.extraConfig = "NAutoVTs=0\nReserveVT=0";
+  services.logind.settings.Login = { NAutoVTs = 0; ReserveVT = 0; };
 
   # Firmware: GPU (a630_zap), WiFi (ath10k WCN3990), modem/DSP, BT NVM.
   # Source: firmware-oneplus-sdm845 (sdm845-mainline GitLab) — same source as mobile-nixos uses.
@@ -181,7 +187,7 @@ in
     };
   };
 
-  fonts.packages = [ pkgs.noto-fonts pkgs.noto-fonts-extra ];
+  fonts.packages = [ pkgs.noto-fonts ];
 
   # Megapixels with injected enchilada config — app looks only in its own Nix store share dir.
   # Pipeline from DTB: IMX519→CAMSS port0→csiphy0, IMX376K→CAMSS port1→csiphy1.

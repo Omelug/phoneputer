@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TorShell <torshell@fakeemail.edu>
+Date: Sat, 01 Nov 2026 00:00:00 +0000
+Subject: [PATCH] kernel/builder: handle missing platform.linux-kernel (nixpkgs 2026+)
+
+nixpkgs 2026-10 removed linux-kernel from stdenv.hostPlatform.
+Provide fallback via `or` — aarch64 defaults to Image + DTB=true.
+
+---
+ overlay/mobile-nixos/kernel/builder.nix | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+--- a/overlay/mobile-nixos/kernel/builder.nix
++++ b/overlay/mobile-nixos/kernel/builder.nix
+@@ -162,9 +162,10 @@
+
+ # Used to provide the default kernelFile
+ , kernelFileExtension ? if isCompressed != false then ".${isCompressed}" else ""
+-, kernelTarget ? if platform.linux-kernel.target == "Image"
+-    then "${platform.linux-kernel.target}${kernelFileExtension}"
+-    else platform.linux-kernel.target
++, kernelTarget ? let lk = platform.linux-kernel or { target = "Image"; };
++                 in if lk.target == "Image"
++                    then "Image${kernelFileExtension}"
++                    else lk.target
+
+ , ...
+ } @ inputArgs:
+@@ -198,7 +199,7 @@
+     exec ${buildPackages.pkg-config}/bin/${buildPackages.pkg-config.targetPrefix}pkg-config "$@"
+   '';
+
+-  hasDTB = platform.linux-kernel ? DTB && platform.linux-kernel.DTB;
++  hasDTB = (platform.linux-kernel or {}) ? DTB && ((platform.linux-kernel or {}).DTB or false);
+ in
+
+ # This `let` block allows us to have a self-reference to this derivation.
+@@ -220,7 +221,7 @@
+
+   depsBuildBuild = [ buildPackages.stdenv.cc ];
+   nativeBuildInputs = [ perl bc net-tools openssl rsync gmp libmpc mpfr ]
+-    ++ optional (platform.linux-kernel.target == "uImage") buildPackages.ubootTools
++    ++ optional ((platform.linux-kernel or { target = "Image"; }).target == "uImage") buildPackages.ubootTools
+     ++ optional (lib.versionAtLeast version "4.14" && lib.versionOlder version "5.8") libelf
+     ++ optional (lib.versionAtLeast version "4.15") util-linux
+     ++ optionals (lib.versionAtLeast version "4.16") [ bison flex ]

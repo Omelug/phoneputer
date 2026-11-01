@@ -24,3 +24,5 @@ result-system-phosh
 /external/binaries/u-boot-oneplus-enchilada.cab
 /external/binaries/u-boot-oneplus-enchilada.img
 /external/binaries/u-boot-oneplus-enchilada.img.capsule
+.claude/repos/
+.idea/

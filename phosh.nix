@@ -168,6 +168,7 @@ in
   services.flatpak.enable = true;
   xdg.portal.enable = true;
   xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
+  xdg.icons.enable = true;
   systemd.services.flatpak-add-flathub = {
     description = "Add Flathub remote";
     wantedBy = [ "multi-user.target" ];
@@ -227,7 +228,7 @@ in
     lollypop           # music player (adaptive)
     newsflash          # RSS reader (GTK4/libadwaita, adaptive)
     gnome-calculator   # calculator
-    # snapshot: removed — needs BengalOS libcamera patches (IMX519/IMX376K), add back with libcamera overlay
+    snapshot            # GNOME camera (libcamera pipeline — needs camera modules loaded)
     phosh-mobile-settings  # scale-to-fit toggle for non-adaptive apps + mobile tweaks
     v4l-utils          # media-ctl for camera pipeline debugging
     htop
@@ -284,6 +285,9 @@ in
         $mp rmi_i2c     || true
         $mp pmi8998_fg  || true
         $mp ath10k_snoc || true
+        $mp imx519      || true
+        $mp imx376      || true
+        $mp qcom_camss  || true
       '';
     };
   };
@@ -319,6 +323,12 @@ in
   # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)
   programs.ccache.enable = true;
   nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 14d";
+  };
   systemd.tmpfiles.rules = [ "d /var/cache/sccache 0770 root nixbld - -" ];
 
   # Additional Nix binary caches: nix-community has many community packages pre-built.

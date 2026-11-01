@@ -311,6 +311,7 @@ in
   # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)
   programs.ccache.enable = true;
   nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+  systemd.tmpfiles.rules = [ "d /var/cache/sccache 0770 root nixbld - -" ];
 
   # Additional Nix binary caches: nix-community has many community packages pre-built.
   # Multiple substituters are tried in order; cache.nixos.org is the default first.

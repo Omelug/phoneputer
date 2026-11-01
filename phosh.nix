@@ -58,9 +58,14 @@ in
   # libcamera overlay removed — use stock nixpkgs libcamera for full cache hits.
   # TODO: restore BengalOS libcamera 0.7.2 (IMX519/IMX376K patches) when camera support needed.
 
+  age.secrets.nixos-password = {
+    file = ./secrets/nixos-password.age;
+    owner = "nixos";
+  };
+
   users.users.nixos = {
     isNormalUser = true;
-    password = "";
+    hashedPasswordFile = config.age.secrets.nixos-password.path;
     extraGroups = [ "wheel" "video" "audio" "networkmanager" "dialout" "feedbackd" ];
   };
 

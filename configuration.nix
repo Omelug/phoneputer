@@ -6,6 +6,14 @@
 { config, lib, pkgs, ... }:
 
 {
+  # mobile-nixos builder.nix references names that were renamed/moved in nixpkgs.
+  # These aliases are needed by both phoneputer and phoneputer-phosh variants.
+  nixpkgs.overlays = [(final: super: {
+    net-tools = super.nettools;
+    svgo = super.nodePackages.svgo;
+    libx11 = super.xorg.libX11;
+  })];
+
   time.timeZone = "Europe/Prague";
 
   nixpkgs.config.allowUnfree = true;
@@ -26,13 +34,15 @@
 
   networking.wireless = {
     enable = true;
+    # WIFI_EDUROAM_PASSWORD injected from age-decrypted secretsFile at boot.
+    secretsFile = config.age.secrets.wifi-eduroam.path;
     networks."eduroam" = {
       auth = ''
         key_mgmt=WPA-EAP
         eap=PEAP
         anonymous_identity="anonymous@vutbr.cz"
         identity="xjanecv00@vut.cz"
-        password="er76ta"
+        password=ext:WIFI_EDUROAM_PASSWORD
         phase2="auth=MSCHAPV2"
       '';
     };
@@ -42,7 +52,10 @@
   services.openssh.settings.PermitRootLogin = "yes";
   services.openssh.settings.PasswordAuthentication = true;
 
-  users.users.root.password = "nixtheplanet";
+  age.secrets.root-password.file = ./secrets/root-password.age;
+  age.secrets.wifi-eduroam.file = ./secrets/wifi-eduroam.age;
+
+  users.users.root.hashedPasswordFile = config.age.secrets.root-password.path;
   users.users.root.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ+P8zYk8FeA0Wx4CCztN1wbQsvewNjpcRCx8z44zl2 awdwadaw@adwadaw.cz"
     "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCm7zvj9C3V3wQfmQlriYdAqknMbEpGYTM9OUjMlBT6OP0tN0WhrXZzPXZkIxXiQr7NdT9WFaLi9Tk0vrUxG/qwwXWdOIf1OI49MzbHCqxRw8WUzQ/CoImQkiuauZZFeUulLi8Ey59X7rvhEB0AkLjEkGRIieaCuD0FX9bTH+B2rnovCbTd0z+P3bsukptrlZM8sATFCXsGvfoFKuotx15a/XSDjBw6zJKkTAoYJPz9/XrMQTlo49+hHgzrNPLI+FQrFqAQ+ecF25+rPQNwddyfDiHjst3mEKNVAWSDGpTExlPsXIXT4KEGpTnQJtWMUO1OgVkxbPA/D1jzw3vjM6MsUpXZKu/LJmVBLp2aaM8AqQa0qkkl3ko4yenraZTm0JhWXubXyNVTWV5HIChUC6OKwzKIJCY3u7XUUceSUGUg2LCuYMSAeeC+jz6Z1eRJXvY5izfIpRTGsn8DvFoPrDnZNhHYtey/dEa5mgJoaOzOl23f8HNuSK8YyulXolnWyxQkGdhLBjWRZpj6BPXx6OQbbnekLSsI3q+cvBxk0Bdur3qQ7rVYEAK5v8WGXluP3voaHRZlkLutnzsuvj+8dM5MIJa/eFqjx8ATIDDcTy1QWuWYBhwf2bdZ52AGsHJR5bl/WgzIkmri/Pj9XV4t+tsDFJgDVpzVTCIMd0kcsmykrw== nixos@torshell"

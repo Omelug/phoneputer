@@ -51,6 +51,7 @@
       };
       baseModules = [
         (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
+        agenix.nixosModules.default
         ./configuration.nix
       ];
     in {
@@ -64,7 +65,6 @@
           inherit system;
           specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor; };
           modules = baseModules ++ [
-            agenix.nixosModules.default
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix

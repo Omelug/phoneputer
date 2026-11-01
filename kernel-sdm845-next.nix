@@ -39,11 +39,10 @@ in
 {
   # BengalOS config uses nftables (NETFILTER_XTABLES_LEGACY=n), so IP6_NF_RAW/IP_NF_RAW
   # cannot be satisfied. Override the overlay to skip all structured config validation.
+  # Skip structured config validation — BengalOS config uses nftables (NETFILTER_XTABLES_LEGACY=n)
+  # so IP6_NF_RAW/IP_NF_RAW can't be satisfied; mobile-nixos doesn't need them.
   nixpkgs.overlays = lib.mkAfter [(final: super: {
     systemBuild-structuredConfig = _version: {};
-    net-tools = super.nettools;       # mobile-nixos builder.nix:29; nixpkgs renamed net-tools→nettools
-    svgo = super.nodePackages.svgo;   # mobile-nixos gui-assets; svgo moved to top-level after nixpkgs 2025-06
-    libx11 = super.xorg.libX11;      # mobile-nixos initrd-boot-gui.nix:19; top-level alias removed
   })];
 
   mobile.boot.stage-1.kernel.useStrictKernelConfig = lib.mkForce false;

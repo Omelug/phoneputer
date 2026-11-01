@@ -34,9 +34,14 @@
       url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next";
       flake = false;
     };
+
+    agenix = {
+      url = "github:ryantm/agenix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, ... }:
+  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
       mobile-nixos-patched = nixpkgs.legacyPackages."x86_64-linux".applyPatches {
@@ -59,6 +64,7 @@
           inherit system;
           specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor; };
           modules = baseModules ++ [
+            agenix.nixosModules.default
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix

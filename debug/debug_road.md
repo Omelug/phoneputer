@@ -26,6 +26,15 @@
 
 
 
+### Indikátor baterie nefunguje v Phosh
+- Symptom: Phosh neukazuje baterii, `/sys/class/power_supply/` prázdné
+- Příčina 1: `pmi8998_fg` modul nenačten → přidat do load-phone-modules.service
+- Příčina 2: `fdtput` v kernel-sdm845-next.nix neopravil status — compiled DTB nemá padding
+  - `fdtput` vrátí "Couldn't write blob" když DTB nemá volné místo
+  - Fix: dtc roundtrip s `-p 4096` před fdtput (přidá padding), pak fdtput -ts
+- Příčina 3: cesta v fdtput špatná — zkontrolovat přes `fdtdump dtb | grep fuel-gauge`
+- Viz: kernel-sdm845-next.nix postInstall
+
 ### Nix store plný / zaplněný /dev/disk/by-label/NIXOS_SYSTEM
 - Symptom: `df -h /` ukazuje 70-80% na telefonu
 - Příčina: /nix/store akumuluje staré generace systému + build artefakty kernelu
@@ -55,6 +64,16 @@
 - Příčina 2: IMX519/IMX376K senzory nejsou probeny sdm845-next kernelem (v dmesg jen `acb3000.camss: sync_state() pending`)
 - Stav: nefunkční, čeká na driver support v mainline kernelu
 - Až bude: vytvořit `oneplus,enchilada.ini` + přidat ho přes `environment.etc."megapixels/config/oneplus,enchilada.ini"`
+
+### tuxdoctor se nespojí s ničím (blank UI)
+- Symptom: tuxdoctor se otevře, ale nezobrazí žádná data, "Failed to start TuxDoctor daemon"
+- Příčina: `find_daemon_executable()` hledá jen `/usr/libexec/tuxdoctor-daemon` (NIX_PREFIX není nastaveno při kompilaci)
+  a `DeviceConfig::get_config_search_paths()` hledá JSON v `/etc/tuxdoctor/configs/` — ta složka neexistovala
+- Řešení (phosh.nix):
+  1. `tuxdoctor-launcher`: shell skript který spustí daemon před UI (`${tuxdoctor-daemon}/bin/tuxdoctor-daemon &`)
+  2. `environment.etc."tuxdoctor/configs".source = "${tuxdoctor}/shared/configs"` — JSON konfigurace zařízení
+- Není to "Debian cesty" — sysfs, bluetoothctl, mmcli jsou standard Linux; problém byl jen Nix packaging
+- `sdm845-oneplus-enchilada.json` existuje v repozitáři tuxdoctor (shared/configs/)
 
 ### tuxdoctor-gtk build selže — "not an executable file" nebo MSRV
 - Symptom 1: `Cannot wrap .../tuxdoctor-gtk` because not executable → `buildFeatures = features` chybí v buildRustPackage

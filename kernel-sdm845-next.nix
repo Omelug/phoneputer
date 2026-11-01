@@ -67,8 +67,15 @@ in
       # mobile-nixos kernel-builder omits depmod; run it explicitly so modprobe works.
       postInstall = ''
         ${pkgs.buildPackages.kmod}/bin/depmod -b $out ${kVersion}
-        # Enable pmi8998 fuel gauge — disabled in enchilada DT, needed for battery indicator.
-        fdtput $out/dtbs/qcom/sdm845-oneplus-enchilada.dtb \
+        # Enable pmi8998 fuel gauge — status=disabled in upstream enchilada DT.
+        # Compiled DTB has no free space so fdtput fails with "Couldn't write blob".
+        # Fix: dtc roundtrip with -p 4096 adds padding, then fdtput can write.
+        dtb=$out/dtbs/qcom/sdm845-oneplus-enchilada.dtb
+        ${pkgs.buildPackages.dtc}/bin/dtc -I dtb -O dts "$dtb" -o "$dtb.dts" 2>/dev/null
+        ${pkgs.buildPackages.dtc}/bin/dtc -I dts -O dtb -p 4096 "$dtb.dts" -o "$dtb.padded" 2>/dev/null
+        mv "$dtb.padded" "$dtb"
+        rm "$dtb.dts"
+        ${pkgs.buildPackages.dtc}/bin/fdtput -ts "$dtb" \
           '/soc@0/spmi@c440000/pmic@2/fuel-gauge@4000' status okay
       '';
     }

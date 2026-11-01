@@ -22,12 +22,36 @@ let
     doCheck = false;
   };
   tuxdoctor-daemon = buildTD { pname = "tuxdoctor-daemon"; subdir = "daemon"; };
-  tuxdoctor-gtk = pkgs.runCommand "tuxdoctor-gtk" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
-    mkdir -p $out/bin
-    makeWrapper ${buildTD { pname = "tuxdoctor-gtk-ui"; subdir = "ui"; features = ["gtk"]; }}/bin/tuxdoctor-gtk \
-      $out/bin/tuxdoctor \
-      --prefix PATH : ${tuxdoctor-daemon}/bin
+  tuxdoctor-gtk-ui = buildTD { pname = "tuxdoctor-gtk-ui"; subdir = "ui"; features = ["gtk"]; };
+  # find_daemon_executable() hardcodes /usr/libexec (NIX_PREFIX not set at compile time).
+  # Workaround: shell wrapper starts the daemon explicitly before launching the UI.
+  tuxdoctor-launcher = pkgs.writeShellScript "tuxdoctor" ''
+    sock="''${XDG_RUNTIME_DIR:-/tmp}/tuxdoctor.sock"
+    if ! [ -S "$sock" ]; then
+        ${tuxdoctor-daemon}/bin/tuxdoctor-daemon &
+        i=0
+        while ! [ -S "$sock" ] && [ $i -lt 50 ]; do
+            sleep 0.1
+            i=$((i+1))
+        done
+    fi
+    exec ${tuxdoctor-gtk-ui}/bin/tuxdoctor-gtk "$@"
+  '';
+  tuxdoctor-gtk = pkgs.runCommand "tuxdoctor-gtk" {} ''
+    mkdir -p $out/bin $out/share/applications $out/share/icons/hicolor/256x256/apps
+    ln -s ${tuxdoctor-launcher} $out/bin/tuxdoctor
     ln -s ${tuxdoctor-daemon}/bin/tuxdoctor-daemon $out/bin/tuxdoctor-daemon
+    cp ${tuxdoctor}/packaging/desktop/tuxdoctor.png \
+      $out/share/icons/hicolor/256x256/apps/tuxdoctor.png
+    cat > $out/share/applications/tuxdoctor.desktop << 'DESKTOP'
+[Desktop Entry]
+Name=TuxDoctor
+Comment=Hardware diagnostics
+Exec=tuxdoctor
+Icon=tuxdoctor
+Type=Application
+Categories=System;
+DESKTOP
   '';
 in
 {
@@ -151,7 +175,7 @@ in
     };
   };
 
-  fonts.packages = [ pkgs.jetbrains-mono ];
+  fonts.packages = [ pkgs.noto-fonts pkgs.noto-fonts-extra ];
 
   # Megapixels with injected enchilada config — app looks only in its own Nix store share dir.
   # Pipeline from DTB: IMX519→CAMSS port0→csiphy0, IMX376K→CAMSS port1→csiphy1.
@@ -159,12 +183,16 @@ in
   # csid/vfe routing: csiphy0→csid2→vfe2 (main), csiphy1→csid1→vfe1 (front) — adjust if camera fails.
 
   # Disable Phosh lock screen — passcode not usable on this device.
-  # Set JetBrains Mono as monospace font — default AdwaitaMono has wide spacing on phone screens.
+  # Monospace font: AdwaitaMono and JetBrains Mono both look too wide on phone.
+  # Noto Sans Mono is compact; locks=true overrides any user-level dconf (default wasn't applying).
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [{
+    locks = [
+      "/org/gnome/desktop/interface/monospace-font-name"
+    ];
     settings = {
       "org/gnome/desktop/screensaver".lock-enabled = false;
-      "org/gnome/desktop/interface".monospace-font-name = "JetBrains Mono 10";
+      "org/gnome/desktop/interface".monospace-font-name = "Noto Sans Mono 9";
     };
   }];
 
@@ -173,6 +201,10 @@ in
   services.pulseaudio.enable = true;
 
   programs.calls.enable = true;
+
+  # Device configs for tuxdoctor: daemon searches /etc/tuxdoctor/configs at test runtime.
+  # symlink the whole configs dir so all device JSON files are findable.
+  environment.etc."tuxdoctor/configs".source = "${tuxdoctor}/shared/configs";
 
   environment.systemPackages = with pkgs; [
     epiphany         # browser (adaptive, default)

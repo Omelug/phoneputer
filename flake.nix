@@ -44,7 +44,7 @@
   outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
-      mobile-nixos-patched = nixpkgs.legacyPackages."x86_64-linux".applyPatches {
+      mobile-nixos-patched = nixpkgs.legacyPackages.${system}.applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
         patches = [ ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch ];

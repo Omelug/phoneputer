@@ -215,7 +215,7 @@ rebuild-phosh-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
 
 ## Build on phone over WiFi (no ADB needed) ####################################
 
@@ -227,7 +227,7 @@ rebuild-phosh-wifi:
 		--exclude='*.img' --exclude='*.xml' \
 		. root@$(PHONE_IP):/root/phoneputer/
 	ssh -t root@$(PHONE_IP) \
-		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
 
 ## Update kernel flake pin + config via olddefconfig ###########################
 

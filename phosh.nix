@@ -234,6 +234,14 @@ in
     rsync              # needed by rebuild-phosh-on-phone Makefile target
     tuxdoctor-gtk      # hardware diagnostics (camera, sensors, battery)
     sccache            # Rust compiler cache (use: RUSTC_WRAPPER=sccache)
+    d-spy              # D-Bus inspector
+    sysprof            # system profiler
+    tuba               # Mastodon/Fediverse client (adaptive)
+    baobab             # disk usage analyzer
+    loupe              # image viewer (GTK4/libadwaita, adaptive)
+    gnome-logs         # systemd journal viewer
+    papers             # document viewer (GTK4/libadwaita, adaptive)
+    decoder            # QR code / barcode scanner + encoder (adaptive)
   ];
 
   # modules.dep missing from kernel build — generate it in /run so modprobe works.

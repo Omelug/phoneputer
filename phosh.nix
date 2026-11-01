@@ -55,8 +55,7 @@ DESKTOP
   '';
 in
 {
-  # libcamera overlay removed — use stock nixpkgs libcamera for full cache hits.
-  # TODO: restore BengalOS libcamera 0.7.2 (IMX519/IMX376K patches) when camera support needed.
+  # libcamera overlay removed — stock nixpkgs libcamera 0.5.0 works (3 cameras detected).
 
   age.secrets.nixos-password = {
     file = ./secrets/nixos-password.age;
@@ -160,7 +159,8 @@ in
   hardware.sensor.iio.enable = true;
 
   # UPower: battery indicator in Phosh reads from UPower; mobile-nixos doesn't enable it automatically.
-  # pmi8998_fg module (loaded above) exposes battery to power_supply subsystem → UPower → Phosh.
+  # Battery gauge: bq27441-battery@55 (ti,bq27411) is DT-enabled and auto-probes via bq27xxx_battery_i2c.
+  # Kernel patch adds 0x7411 device type alias (chip returns 0x7411 instead of expected 0x0421).
   services.upower.enable = true;
 
   # Flatpak: try apps before committing them to nixpkgs config.
@@ -202,9 +202,41 @@ in
     };
   }];
 
-  # PipeWire off (from configuration.nix), use PulseAudio
-  # ponytail: if audio is silent in Phosh, select "Speakers Output" in sound settings
+  # PulseAudio for audio (PipeWire audio caused silent output on SDM845).
   services.pulseaudio.enable = true;
+
+  # PipeWire for camera portal only (NixOS module generates broken stubs when PulseAudio coexists).
+  # Bypass the module: define socket/service manually (packages added to systemPackages below).
+  systemd.user.sockets.pipewire = {
+    description = "PipeWire Multimedia System Service Socket";
+    wantedBy = [ "sockets.target" ];
+    socketConfig = {
+      Priority = 6;
+      Backlog = 5;
+      ListenStream = "%t/pipewire-0";
+    };
+  };
+
+  systemd.user.services.pipewire = {
+    description = "PipeWire Multimedia Service";
+    after = [ "pipewire.socket" ];
+    requires = [ "pipewire.socket" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.pipewire}/bin/pipewire";
+      Restart = "on-failure";
+    };
+  };
+
+  systemd.user.services.wireplumber = {
+    description = "WirePlumber";
+    after = [ "pipewire.service" ];
+    bindsTo = [ "pipewire.service" ];
+    wantedBy = [ "pipewire.service" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.wireplumber}/bin/wireplumber";
+      Restart = "on-failure";
+    };
+  };
 
   programs.calls.enable = true;
 
@@ -213,6 +245,7 @@ in
   environment.etc."tuxdoctor/configs".source = "${tuxdoctor}/shared/configs";
 
   environment.systemPackages = with pkgs; [
+    pipewire wireplumber  # camera portal (PipeWire daemon, no audio shims)
     epiphany         # browser (adaptive, default)
     firefox-mobile   # Firefox with mobile-config-firefox (touch UI, proper viewport)
     gnome-console    # terminal

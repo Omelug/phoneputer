@@ -28,12 +28,14 @@
 
 ### Indikátor baterie nefunguje v Phosh
 - Symptom: Phosh neukazuje baterii, `/sys/class/power_supply/` prázdné
-- Příčina 1: `pmi8998_fg` modul nenačten → přidat do load-phone-modules.service
-- Příčina 2: `fdtput` v kernel-sdm845-next.nix neopravil status — compiled DTB nemá padding
-  - `fdtput` vrátí "Couldn't write blob" když DTB nemá volné místo
-  - Fix: dtc roundtrip s `-p 4096` před fdtput (přidá padding), pak fdtput -ts
-- Příčina 3: cesta v fdtput špatná — zkontrolovat přes `fdtdump dtb | grep fuel-gauge`
-- Viz: kernel-sdm845-next.nix postInstall
+- Skutečný důvod (diagnostika 2026-11): OnePlus 6 používá TI BQ27411 (I2C bus 10, addr 0x55), NE pmi8998_fg
+  - DTB: `bq27441-battery@55 { compatible = "ti,bq27411"; status = "okay"; reg = <0x55>; }`
+  - Chip vrátí `DeviceType 0x7411`, driver očekává `0x0421` → `unrecognized DeviceType 0x7411` → -ENODEV
+  - Fix: kernel patch `patches/kernel-0001-bq27xxx-add-0x7411-device-type-for-oneplus6.patch`
+    přidá `case 0x7411:` do `bq27xxx_battery_check_device_type()` jako alias pro BQ27411
+  - Modul `bq27xxx_battery_i2c` auto-probuje přes DT (status=okay) — NENÍ potřeba v load-phone-modules
+- Příčina 2 (sekundární): pmi8998_fg v DTB je disabled, fdtput v postInstall to opravuje po kernel rebuild
+- Viz: kernel-sdm845-next.nix (patches + postInstall), phosh.nix (load-phone-modules)
 
 ### Nix store plný / zaplněný /dev/disk/by-label/NIXOS_SYSTEM
 - Symptom: `df -h /` ukazuje 70-80% na telefonu
@@ -58,12 +60,15 @@
 - Řešení: vždy používat `nixos-rebuild boot` (aplikuje při příštím restartu), ne `switch`
 - Nebo: `make deploy` (ne `make deploy-switch`)
 
-### Kamera (megapixels) nefunguje — "Could not find any config file"
-- Symptom: megapixels padá okamžitě, v terminálu: `oneplus,enchilada.ini not found`
-- Příčina 1: megapixels v nixpkgs nemá device config pro enchilada — jen Pinephone, Pixel 3a, Xiaomi
-- Příčina 2: IMX519/IMX376K senzory nejsou probeny sdm845-next kernelem (v dmesg jen `acb3000.camss: sync_state() pending`)
-- Stav: nefunkční, čeká na driver support v mainline kernelu
-- Až bude: vytvořit `oneplus,enchilada.ini` + přidat ho přes `environment.etc."megapixels/config/oneplus,enchilada.ini"`
+### Kamera (Snapshot) nefunguje — černá obrazovka / čeká
+- Symptom: Snapshot se otevře ale zobrazí prázdnou obrazovku, nebo čeká
+- Příčina: Snapshot používá `org.freedesktop.portal.Camera:OpenPipeWireRemote`
+  — bez PipeWire daemon portal čeká donekonečna
+- Řešení: `services.pipewire = { enable = true; alsa.enable = false; pulse.enable = false; }` v phosh.nix
+  (PipeWire jen pro kameru, PulseAudio zůstane pro audio)
+- Stav HW: libcamera 0.5.0 vidí 3 kamery (imx371 front, imx376+imx519 back), capture funguje
+  - `cam --list` ukazuje kamery, raw capture funguje; sensor properties nejsou v databázi (WARN, nekritické)
+- Viz: phosh.nix services.pipewire
 
 ### tuxdoctor se nespojí s ničím (blank UI)
 - Symptom: tuxdoctor se otevře, ale nezobrazí žádná data, "Failed to start TuxDoctor daemon"

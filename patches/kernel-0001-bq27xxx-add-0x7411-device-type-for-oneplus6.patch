@@ -1,0 +1,26 @@
+From: phoneputer <noreply@example.com>
+Date: Sun, 1 Nov 2026 00:00:00 +0000
+Subject: [PATCH] power: supply: bq27xxx: recognize DeviceType 0x7411 (OnePlus 6)
+
+The BQ27411 chip used in OnePlus 6 (enchilada) reports DeviceType 0x7411
+instead of the expected 0x0421. Add 0x7411 as an alias so the driver
+does not bail out with -ENODEV on this device.
+
+Signed-off-by: phoneputer <noreply@example.com>
+---
+ drivers/power/supply/bq27xxx_battery.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -1215,6 +1215,7 @@
+
+ 	switch (ret) {
+ 	case BQ27411_DEVICE_TYPE:
++	case 0x7411: /* BQ27411 variant in OnePlus 6 reports this instead of 0x0421 */
+ 		detected_chip = BQ27411;
+ 		break;
+ 	case BQ27541_DEVICE_TYPE:
+--
+2.39.0

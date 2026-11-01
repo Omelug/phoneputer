@@ -1,13 +1,4 @@
-- nejde mi passcode a vůbec, vypni ho, pokud jde
-- si používání adb forward tcp:2222 tcp:22 + ssh -p 2222 root@localhost
-- proč má /dev/disk/by-label/NIXOS_SYSTEM zaplněnost 69%, i když má 128GB? TO zplní jen kompilace linuxu?
-- napiš .md file o debuggování (V jakých log souborech hladat, jak přidávat flagy pro fdebug apod) a dej si do CLAUDE.md
-- ukládej všechny pslední logy do debug/ (tu vytvoř) a dej si do CLAUDe.md, že s ní máš pracovat a ukládat vše možné (hlavn2 to, co vypisuje mobil), abych viděl, co se děje
-  - taky do debug_road.md v debug ukládej a následn2 čti vše, co tě zaujalo třeba jak se opravují jednoduché opakující se chyby -> abys neopakoval stejné chyby dokola a dokola
-- má3 někde zaznamenáno jeké .claude/repos patří k jakýmu odkazu v CLAUDe.md?
-- https://github.com/mwlaboratories/mobile-nixos/tree/sdm845-bleeding-edge  využívám? pokud ne, tak odstranit (pokud jen trochu, přepsat )
-  /home/nixos/CLionProjects/phoneputer/mobile-nixos přepsat tak, aby se to stahovaslo jako 
--  update-kernel v MAkefile má updatovat i config pro kernel
-- všechny výsledky z Makfilu by se měli generovat (a následně tedy i používat) ze složky results (tu vytvořa dej ji do nixignore a gitignore), pokud se něco kompiluje na hardcoded místo tak do results pak dej jen symlink
-  - co můžeš tak nemaž, ale přesuň, abych to nemusel kompilovat znova
-- logiku uploadování OxygenOS uplně odděl, všechno stahování i kompilace by měla být taky v results
+## Zbývá
+
+- **passcode** — dconf `lock-enabled=false` je v databázi, ale Phosh stále zobrazuje zámek; řešení: prázdné heslo nebo PAM bypass
+- **doc/flash.md update** — dokumentuje starý U-Boot přístup, přepsat pro Android boot.img cestu

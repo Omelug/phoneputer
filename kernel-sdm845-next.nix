@@ -56,7 +56,7 @@ in
       isModular = true;
       isCompressed = "gz";
       # MSM DRM generates headers via Python; modules compressed with zstd
-      nativeBuildInputs = [ pkgs.python3 pkgs.zstd pkgs.ccache ];
+      nativeBuildInputs = [ pkgs.python3 pkgs.zstd pkgs.ccache pkgs.buildPackages.dtc ];
       # Override CC/HOSTCC with wrapper scripts (single path, no spaces — kernel Makefile
       # treats CC as a make target and would break on "ccache /path/gcc").
       # Builder appends our makeFlags after its own, so these override the defaults.
@@ -67,6 +67,9 @@ in
       # mobile-nixos kernel-builder omits depmod; run it explicitly so modprobe works.
       postInstall = ''
         ${pkgs.buildPackages.kmod}/bin/depmod -b $out ${kVersion}
+        # Enable pmi8998 fuel gauge — disabled in enchilada DT, needed for battery indicator.
+        fdtput $out/dtbs/qcom/sdm845-oneplus-enchilada.dtb \
+          '/soc@0/spmi@c440000/pmic@2/fuel-gauge@4000' status okay
       '';
     }
   ) {});

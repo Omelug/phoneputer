@@ -3,6 +3,9 @@
 
 RESULTS := results
 
+## Phone WiFi IP — override with: make rebuild-phosh-wifi PHONE_IP=192.168.x.x
+PHONE_IP ?=
+
 ## OxygenOS targets + LOADER/VBMETA_OFF/VENV vars ############################
 -include Makefile.oxygenos
 
@@ -34,7 +37,7 @@ SPLIT_AT       := 500000
 
 .PHONY: help build build-phosh symlinks inject-extlinux flash-system flash-boot flash-uboot \
         deploy deploy-switch deploy-phosh deploy-switch-phosh rebuild-phosh-on-phone \
-        update-kernel update-kernel-config init-results ssh monitor udev
+        rebuild-phosh-wifi update-kernel update-kernel-config init-results ssh monitor udev
 
 ## Help #######################################################################
 
@@ -55,7 +58,8 @@ help:
 	@echo "Deploy (after first boot — no EDL needed):"
 	@echo "  make deploy-switch-phosh   - phosh: build + push + activate immediately"
 	@echo "  make deploy-phosh          - phosh: build + push + activate on next reboot"
-	@echo "  make rebuild-phosh-on-phone - rsync + build natively on phone (fastest)"
+	@echo "  make rebuild-phosh-on-phone - rsync + build natively on phone via ADB"
+	@echo "  make rebuild-phosh-wifi     - rsync + build natively on phone via WiFi (PHONE_IP=x.x.x.x)"
 	@echo "  make deploy / deploy-switch - minimal config variants"
 	@echo ""
 	@echo "Utilities:"
@@ -211,6 +215,18 @@ rebuild-phosh-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+
+## Build on phone over WiFi (no ADB needed) ####################################
+
+rebuild-phosh-wifi:
+	@[ -n "$(PHONE_IP)" ] || (echo "ERROR: set PHONE_IP — e.g. make rebuild-phosh-wifi PHONE_IP=192.168.1.x"; exit 1)
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' \
+		--exclude='*.img' --exclude='*.xml' \
+		. root@$(PHONE_IP):/root/phoneputer/
+	ssh -t root@$(PHONE_IP) \
 		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
 
 ## Update kernel flake pin + config via olddefconfig ###########################

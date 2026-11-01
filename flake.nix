@@ -14,6 +14,21 @@
       flake = false;
     };
 
+    # bengalos-libcamera: removed — add back when restoring camera support (IMX519/IMX376K patches)
+    # url = "git+https://salsa.debian.org/BengalOS-team/pkgs/libcamera?ref=packaging/forky";
+
+    # Provides pkgs.rust-bin.stable."x.y.z" — used to build tuxdoctor with rustc 1.88
+    # (ashpd-0.13.10 uses let-chains, stabilized in 1.88; nixpkgs has 1.87).
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    tuxdoctor = {
+      url = "gitlab:tuxdoctor/tuxdoctor/meson";
+      flake = false;
+    };
+
     # sdm845/linux community kernel — pin via: make update-kernel
     sdm845-linux = {
       url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next";
@@ -21,11 +36,9 @@
     };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, ... }:
+  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, ... }:
     let
       system = "aarch64-linux";
-      # Apply local patch to upstream mobile-nixos (e2fsck GPT fix for enchilada).
-      # Patch is tracked here so no fork is needed — upstream is used as-is via flake input.
       mobile-nixos-patched = nixpkgs.legacyPackages."x86_64-linux".applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
@@ -37,18 +50,16 @@
       ];
     in {
       nixosConfigurations = {
-        # Minimal: SSH only, no DE. Fast build, fits in 4 GB.
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
           modules = baseModules;
         };
 
-        # Extended: Phosh DE + sdm845-next kernel from codeberg.
-        # First deploy needs EDL flash; subsequent updates via: make deploy-phosh
         phoneputer-phosh = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit sdm845-linux bengalos-firmware; };
+          specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor; };
           modules = baseModules ++ [
+            { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix
           ];

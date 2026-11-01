@@ -54,7 +54,29 @@
         "bengalos-firmware": "bengalos-firmware",
         "mobile-nixos": "mobile-nixos",
         "nixpkgs": "nixpkgs",
-        "sdm845-linux": "sdm845-linux"
+        "rust-overlay": "rust-overlay",
+        "sdm845-linux": "sdm845-linux",
+        "tuxdoctor": "tuxdoctor"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793434469,
+        "narHash": "sha256-+sgVNI2c67di+XIeMaz5KSei4T65kX68s5Nl0E5Gzbc=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "6ecf534a7c16e7c969f26838fdd8c93597ae93f3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
       }
     },
     "sdm845-linux": {
@@ -72,6 +94,23 @@
         "ref": "sdm845-next",
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
+      }
+    },
+    "tuxdoctor": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1778405309,
+        "narHash": "sha256-l+vI+FeZyA56RTaXad+HpStFARBNEHavl5Tm2sm09xw=",
+        "owner": "tuxdoctor",
+        "repo": "tuxdoctor",
+        "rev": "24ac945858ffde05fc2afa4da18502387006409c",
+        "type": "gitlab"
+      },
+      "original": {
+        "owner": "tuxdoctor",
+        "ref": "meson",
+        "repo": "tuxdoctor",
+        "type": "gitlab"
       }
     }
   },

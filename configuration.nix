@@ -15,9 +15,14 @@
 
   mobile.boot.boot-control.enable = false;
 
-  # nixpkgs 2026-10+ device-tree.nix reads kernel.buildDTBs; mobile-nixos kernels don't set it.
-  nixpkgs.overlays = [(final: super: {
+  # nixpkgs 2026-10+ compat fixes applied after mobile-nixos overlays (lib.mkAfter).
+  nixpkgs.overlays = lib.mkAfter [(final: super: {
+    # device-tree.nix reads kernel.buildDTBs; mobile-nixos kernels don't set it.
     systemBuild-structuredConfig = _version: {};
+    # gt-git CMakeLists.txt requires cmake_minimum < 3.5 (removed in CMake 2026+).
+    gt-git = super.gt-git.overrideAttrs (old: {
+      cmakeFlags = (old.cmakeFlags or []) ++ [ "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ];
+    });
   })];
 
   # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.

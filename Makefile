@@ -37,7 +37,7 @@ SPLIT_AT       := 500000
 
 .PHONY: help build build-phosh symlinks inject-extlinux flash-system flash-boot flash-uboot \
         deploy deploy-switch deploy-phosh deploy-switch-phosh rebuild-phosh-on-phone \
-        rebuild-phosh-wifi update-kernel update-kernel-config init-results ssh monitor udev
+        rebuild-phosh-wifi update-kernel update-kernel-config init-results ssh usb-internet monitor udev
 
 ## Help #######################################################################
 
@@ -75,6 +75,18 @@ help:
 ssh:
 	adb forward tcp:2222 tcp:22
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost
+
+# Share laptop internet to phone over USB ECM (phone: 10.66.0.2, laptop: 10.66.0.1).
+# Phone must have booted with usb-gadget-ecm service (adds ecm.usb0 to ADB gadget).
+# USB_IFACE: auto-detected as first UP interface matching usb*/enp*u* pattern.
+USB_IFACE ?= $(shell ip -br link show up | awk '/^(usb|enp[^ ]*u)/{print $$1; exit}')
+usb-internet:
+	@[ -n "$(USB_IFACE)" ] || (echo "ERROR: USB ethernet interface not found. Phone booted with usb-gadget-ecm?"; exit 1)
+	ip addr replace 10.66.0.1/24 dev $(USB_IFACE)
+	sysctl -w net.ipv4.ip_forward=1
+	iptables -t nat -C POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE 2>/dev/null || \
+	  iptables -t nat -A POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE
+	@echo "Done. Phone (10.66.0.2) should now have internet via $(USB_IFACE)."
 
 ## Results directory ##########################################################
 

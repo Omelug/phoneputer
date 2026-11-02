@@ -7,6 +7,7 @@
     ./apps/tuxdoctor.nix
     ./apps/openvlak.nix
     ./apps/gnfc.nix
+    ./apps/usb-networking.nix
   ];
 
   # IPA calibration YAML for imx519/imx376/imx371 — from postmarketOS pmaports via BengalOS.

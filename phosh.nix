@@ -1,60 +1,14 @@
 # Phosh DE for phoneputer-phosh variant.
 # Requires a normal user — Phosh can't run as root.
 # WiFi: NetworkManager replaces wpa_supplicant; configure eduroam via Phosh settings after boot.
-{ config, lib, pkgs, bengalos-firmware, tuxdoctor, ... }:
-let
-  # rustc 1.92 via rust-overlay: gtk4 crates (glib-sys 0.22.6+) require 1.92; ashpd let-chains need ≥1.88.
-  # rust-overlay overlay injected in flake.nix → pkgs.rust-bin available here.
-  rust192 = pkgs.rust-bin.stable."1.92.0".default;
-  rustPlatform192 = pkgs.makeRustPlatform { cargo = rust192; rustc = rust192; };
-
-  buildTD = { pname, subdir, features ? [] }: rustPlatform192.buildRustPackage {
-    inherit pname;
-    version = "0.1.0";
-    src = tuxdoctor;
-    cargoLock.lockFile = "${tuxdoctor}/Cargo.lock";
-    buildAndTestSubdir = subdir;
-    buildFeatures = features;
-    nativeBuildInputs = with pkgs; [ pkg-config rustPlatform.bindgenHook ]
-      ++ lib.optionals (builtins.elem "gtk" features) [ wrapGAppsHook4 gtk4 libadwaita ];
-    buildInputs = with pkgs; [ libcamera glib openssl ]
-      ++ lib.optionals (builtins.elem "gtk" features) [ gtk4 libadwaita alsa-lib ];
-    doCheck = false;
-  };
-  tuxdoctor-daemon = buildTD { pname = "tuxdoctor-daemon"; subdir = "daemon"; };
-  tuxdoctor-gtk-ui = buildTD { pname = "tuxdoctor-gtk-ui"; subdir = "ui"; features = ["gtk"]; };
-  # find_daemon_executable() hardcodes /usr/libexec (NIX_PREFIX not set at compile time).
-  # Workaround: shell wrapper starts the daemon explicitly before launching the UI.
-  tuxdoctor-launcher = pkgs.writeShellScript "tuxdoctor" ''
-    sock="''${XDG_RUNTIME_DIR:-/tmp}/tuxdoctor.sock"
-    if ! [ -S "$sock" ]; then
-        ${tuxdoctor-daemon}/bin/tuxdoctor-daemon &
-        i=0
-        while ! [ -S "$sock" ] && [ $i -lt 50 ]; do
-            sleep 0.1
-            i=$((i+1))
-        done
-    fi
-    exec ${tuxdoctor-gtk-ui}/bin/tuxdoctor-gtk "$@"
-  '';
-  tuxdoctor-gtk = pkgs.runCommand "tuxdoctor-gtk" {} ''
-    mkdir -p $out/bin $out/share/applications $out/share/icons/hicolor/256x256/apps
-    ln -s ${tuxdoctor-launcher} $out/bin/tuxdoctor
-    ln -s ${tuxdoctor-daemon}/bin/tuxdoctor-daemon $out/bin/tuxdoctor-daemon
-    cp ${tuxdoctor}/packaging/desktop/tuxdoctor.png \
-      $out/share/icons/hicolor/256x256/apps/tuxdoctor.png
-    cat > $out/share/applications/tuxdoctor.desktop << 'DESKTOP'
-[Desktop Entry]
-Name=TuxDoctor
-Comment=Hardware diagnostics
-Exec=tuxdoctor
-Icon=tuxdoctor
-Type=Application
-Categories=System;
-DESKTOP
-  '';
-in
+{ config, lib, pkgs, bengalos-firmware, ... }:
 {
+  imports = [
+    ./apps/tuxdoctor.nix
+    ./apps/openvlak.nix
+    ./apps/gnfc.nix
+  ];
+
   # IPA calibration YAML for imx519/imx376/imx371 — from postmarketOS pmaports via BengalOS.
   # LIBCAMERA_IPA_CONFIG_PATH makes libcamera search /etc/libcamera/ipa/<module>/ first.
   # imx371 (front) still shows wrong colours — needs quad-Bayer CFA patch (libcamera 0.7.2+).
@@ -74,8 +28,8 @@ in
     extraGroups = [ "wheel" "video" "audio" "networkmanager" "dialout" "feedbackd" ];
   };
 
-  # NetworkManager for Phosh WiFi settings (replaces wpa_supplicant from configuration.nix)
-  networking.wireless.enable = lib.mkForce false;
+  # NetworkManager for Phosh WiFi settings.
+  # Do NOT force wireless.enable = false — NM sets it to mkDefault true to get wpa_supplicant installed.
   networking.networkmanager.enable = true;
 
   services.desktopManager.phosh = {
@@ -189,19 +143,12 @@ in
 
   fonts.packages = [ pkgs.noto-fonts ];
 
-  # Megapixels with injected enchilada config — app looks only in its own Nix store share dir.
-  # Pipeline from DTB: IMX519→CAMSS port0→csiphy0, IMX376K→CAMSS port1→csiphy1.
-  # Entity names from kernel v4l2_i2c_subdev_init: "imx519 16-001a", "imx376 17-0010".
-  # csid/vfe routing: csiphy0→csid2→vfe2 (main), csiphy1→csid1→vfe1 (front) — adjust if camera fails.
-
   # Disable Phosh lock screen — passcode not usable on this device.
   # Monospace font: AdwaitaMono and JetBrains Mono both look too wide on phone.
   # Noto Sans Mono is compact; locks=true overrides any user-level dconf (default wasn't applying).
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [{
-    locks = [
-      "/org/gnome/desktop/interface/monospace-font-name"
-    ];
+    locks = [ "/org/gnome/desktop/interface/monospace-font-name" ];
     settings = {
       "org/gnome/desktop/screensaver".lock-enabled = false;
       "org/gnome/desktop/interface".monospace-font-name = "Noto Sans Mono 9";
@@ -216,72 +163,57 @@ in
   systemd.user.sockets.pipewire = {
     description = "PipeWire Multimedia System Service Socket";
     wantedBy = [ "sockets.target" ];
-    socketConfig = {
-      Priority = 6;
-      Backlog = 5;
-      ListenStream = "%t/pipewire-0";
-    };
+    socketConfig = { Priority = 6; Backlog = 5; ListenStream = "%t/pipewire-0"; };
   };
-
   systemd.user.services.pipewire = {
     description = "PipeWire Multimedia Service";
     after = [ "pipewire.socket" ];
     requires = [ "pipewire.socket" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.pipewire}/bin/pipewire";
-      Restart = "on-failure";
-    };
+    serviceConfig = { ExecStart = "${pkgs.pipewire}/bin/pipewire"; Restart = "on-failure"; };
   };
-
   systemd.user.services.wireplumber = {
     description = "WirePlumber";
     after = [ "pipewire.service" ];
     bindsTo = [ "pipewire.service" ];
     wantedBy = [ "pipewire.service" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.wireplumber}/bin/wireplumber";
-      Restart = "on-failure";
-    };
+    serviceConfig = { ExecStart = "${pkgs.wireplumber}/bin/wireplumber"; Restart = "on-failure"; };
   };
 
   programs.calls.enable = true;
 
-  # Device configs for tuxdoctor: daemon searches /etc/tuxdoctor/configs at test runtime.
-  # symlink the whole configs dir so all device JSON files are findable.
-  environment.etc."tuxdoctor/configs".source = "${tuxdoctor}/shared/configs";
-
   environment.systemPackages = with pkgs; [
-    pipewire wireplumber  # camera portal (PipeWire daemon, no audio shims)
-    epiphany         # browser (adaptive, default)
-    firefox-mobile   # Firefox with mobile-config-firefox (touch UI, proper viewport)
-    gnome-console    # terminal
-    cameractrls      # camera controls GUI (v4l2 — BengalOS adds this for qcom)
-    gnome-clocks     # clocks / alarms / timezones
-    gnome-screenshot   # screenshots
-    nautilus           # file manager
-    clapper            # adaptive video player (GTK4/libadwaita)
-    chatty             # SMS + Matrix/XMPP messaging
-    gnome-contacts     # contacts
-    gnome-calendar     # calendar
-    gnome-maps         # maps
-    lollypop           # music player (adaptive)
-    newsflash          # RSS reader (GTK4/libadwaita, adaptive)
-    gnome-calculator   # calculator
-    snapshot            # GNOME camera (libcamera pipeline — needs camera modules loaded)
-    phosh-mobile-settings  # scale-to-fit toggle for non-adaptive apps + mobile tweaks
-    v4l-utils          # media-ctl for camera pipeline debugging
+    pipewire wireplumber      # camera portal (PipeWire daemon, no audio shims)
+    epiphany                  # browser (adaptive, default)
+    firefox-mobile            # Firefox with mobile-config-firefox (touch UI, proper viewport)
+    gnome-console             # terminal
+    cameractrls               # camera controls GUI (v4l2 — BengalOS adds this for qcom)
+    gnome-clocks              # clocks / alarms / timezones
+    gnome-screenshot          # screenshots
+    nautilus                  # file manager
+    clapper                   # adaptive video player (GTK4/libadwaita)
+    chatty                    # SMS + Matrix/XMPP messaging
+    fractal                   # Matrix client (GTK4/libadwaita, adaptive)
+    gnome-contacts            # contacts
+    gnome-calendar            # calendar
+    gnome-maps                # maps
+    lollypop                  # music player (adaptive)
+    newsflash                 # RSS reader (GTK4/libadwaita, adaptive)
+    gnome-calculator          # calculator
+    snapshot                  # GNOME camera (libcamera pipeline — needs camera modules loaded)
+    phosh-mobile-settings     # scale-to-fit toggle for non-adaptive apps + mobile tweaks
+    v4l-utils                 # media-ctl for camera pipeline debugging
     htop
-    rsync              # needed by rebuild-phosh-on-phone Makefile target
-    tuxdoctor-gtk      # hardware diagnostics (camera, sensors, battery)
-    sccache            # Rust compiler cache (use: RUSTC_WRAPPER=sccache)
-    d-spy              # D-Bus inspector
-    sysprof            # system profiler
-    tuba               # Mastodon/Fediverse client (adaptive)
-    baobab             # disk usage analyzer
-    loupe              # image viewer (GTK4/libadwaita, adaptive)
-    gnome-logs         # systemd journal viewer
-    papers             # document viewer (GTK4/libadwaita, adaptive)
-    decoder            # QR code / barcode scanner + encoder (adaptive)
+    rsync                     # needed by rebuild-phosh-on-phone Makefile target
+    sccache                   # Rust compiler cache (use: RUSTC_WRAPPER=sccache)
+    d-spy                     # D-Bus inspector
+    sysprof                   # system profiler
+    tuba                      # Mastodon/Fediverse client (adaptive)
+    baobab                    # disk usage analyzer
+    loupe                     # image viewer (GTK4/libadwaita, adaptive)
+    gnome-logs                # systemd journal viewer
+    papers                    # document viewer (GTK4/libadwaita, adaptive)
+    decoder                   # QR code / barcode scanner + encoder (adaptive)
+    pure-maps                 # mobile-friendly maps + navigation (offline OSM via OSM Scout Server)
   ];
 
   # modules.dep missing from kernel build — generate it in /run so modprobe works.
@@ -370,8 +302,6 @@ in
   };
   systemd.tmpfiles.rules = [ "d /var/cache/sccache 0770 root nixbld - -" ];
 
-  # Additional Nix binary caches: nix-community has many community packages pre-built.
-  # Multiple substituters are tried in order; cache.nixos.org is the default first.
   nix.settings.substituters = [
     "https://cache.nixos.org"
     "https://nix-community.cachix.org"

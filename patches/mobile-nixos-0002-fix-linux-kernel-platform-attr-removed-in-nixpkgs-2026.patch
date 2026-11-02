@@ -31,7 +31,7 @@ Provide fallback via `or` — aarch64 defaults to Image + DTB=true.
    '';
 
 -  hasDTB = platform.linux-kernel ? DTB && platform.linux-kernel.DTB;
-+  hasDTB = (platform.linux-kernel or {}) ? DTB && ((platform.linux-kernel or {}).DTB or false);
++  hasDTB = let lk = platform.linux-kernel or { DTB = true; }; in lk ? DTB && lk.DTB;
  in
 
  # This `let` block allows us to have a self-reference to this derivation.

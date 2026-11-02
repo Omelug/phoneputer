@@ -19,8 +19,8 @@
   nixpkgs.overlays = lib.mkAfter [(final: super: {
     # device-tree.nix reads kernel.buildDTBs; mobile-nixos kernels don't set it.
     systemBuild-structuredConfig = _version: {};
-    # gt-git CMakeLists.txt requires cmake_minimum < 3.5 (removed in CMake 2026+).
-    gt-git = super.gt-git.overrideAttrs (old: {
+    # gadget-tool (pname=gt, version=git → drv name gt-git): CMakeLists.txt requires cmake_minimum < 3.5.
+    gadget-tool = super.gadget-tool.overrideAttrs (old: {
       cmakeFlags = (old.cmakeFlags or []) ++ [ "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ];
     });
   })];
@@ -52,6 +52,8 @@
       ipv6 = { method = "auto"; };
     };
   };
+
+  swapDevices = [ { device = "/swapfile"; size = 4096; } ];
 
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";

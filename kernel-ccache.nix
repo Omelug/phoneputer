@@ -10,9 +10,9 @@ let
 
   baseKernel = pkgs.callPackage "${mobile-nixos-patched}/devices/families/sdm845-mainline/kernel" {};
 in {
-  # ponytail: mkOverride 900 wins over mobile-nixos default (1000) but loses to
+  # ponytail: mkOverride 75 wins over mobile-nixos regular assignment (100) but loses to
   # kernel-sdm845-next.nix's lib.mkForce (50) in phoneputer-phosh — no conflict.
-  mobile.boot.stage-1.kernel.package = lib.mkOverride 900 (
+  mobile.boot.stage-1.kernel.package = lib.mkOverride 75 (
     baseKernel.overrideAttrs (old: {
       nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ pkgs.ccache ];
       makeFlags = (old.makeFlags or []) ++ [

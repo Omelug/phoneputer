@@ -12,7 +12,7 @@ let
     };
     build-system = [ pkgs.python3Packages.hatchling ];
     dependencies = with pkgs.python3Packages; [ httpx segno cryptography pygobject3 ];
-    buildInputs = [ pkgs.gtk4 pkgs.libadwaita ];
+    buildInputs = [ pkgs.gtk4 pkgs.libadwaita pkgs.webkitgtk_6_0 ];
     nativeBuildInputs = [ pkgs.wrapGAppsHook4 pkgs.gobject-introspection ];
     postInstall = ''
       install -Dm644 packaging/cz.regnarg.OpenVlak.desktop $out/share/applications/cz.regnarg.OpenVlak.desktop

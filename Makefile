@@ -101,7 +101,7 @@ build: | $(RESULTS)
 		--out-link $(RESULT_MOBILE)
 
 build-phosh: | $(RESULTS)
-	nix build --builders '' \
+	nix build \
 		'.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE)
 
@@ -174,7 +174,13 @@ flash-boot: $(RAWPROGRAM_BOOT) $(NIXOS_BOOT_IMG) $(LOADER)
 
 ## Flash U-Boot to boot_a ######################################################
 
-flash-uboot: $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) symlinks
+$(RESULTS)/uboot.img: | $(RESULTS)
+	ln -sf $(CURDIR)/$(UBOOT_IMG) $@
+
+$(RESULTS)/rawprogram_uboot.xml: rawprogram_uboot.xml | $(RESULTS)
+	cp rawprogram_uboot.xml $@
+
+flash-uboot: $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULTS)/rawprogram_uboot.xml
 	@echo ">>> Flash U-Boot to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && sudo nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
 

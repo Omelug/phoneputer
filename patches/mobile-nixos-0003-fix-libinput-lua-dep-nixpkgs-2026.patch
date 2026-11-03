@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TorShell <torshell@fakeemail.edu>
+Date: Sun, 02 Nov 2026 00:00:00 +0000
+Subject: [PATCH] boot/overlay: fix libinput + libxkbcommon for nixpkgs 2026+
+
+libinput 1.31.x added Lua-based user config files (-Dlua-plugins).
+libxkbcommon 1.13.x added versioned extension paths that must be
+non-empty for the C constants to be defined.
+
+Neither is needed in stage-1; disable lua-plugins and add placeholder
+paths matching the existing /NEEDS/OVERRIDE convention.
+
+---
+ boot/overlay/libinput/default.nix     | 1 +
+ boot/overlay/libxkbcommon/default.nix | 2 ++
+ 2 files changed, 3 insertions(+)
+
+--- a/boot/overlay/libinput/default.nix
++++ b/boot/overlay/libinput/default.nix
+@@ -27,5 +27,6 @@
+   ];
+   mesonFlags = mesonFlags ++ [
+     "-Dlibwacom=false"
++    "-Dlua-plugins=disabled"
+   ];
+ })
+--- a/boot/overlay/libxkbcommon/default.nix
++++ b/boot/overlay/libxkbcommon/default.nix
+@@ -26,6 +26,8 @@
+     # In stage-2, use the regular xkbcommon lib.
+     "-Dxkb-config-root=/NEEDS/OVERRIDE/etc/X11/xkb"
+     "-Dx-locale-root=/NEEDS/OVERRIDE/share/X11/locale"
++    "-Dxkb-config-unversioned-extensions-path=/NEEDS/OVERRIDE/share/X11/xkb-extensions"
++    "-Dxkb-config-versioned-extensions-path=/NEEDS/OVERRIDE/share/X11/xkb-extensions"
+   ];
+
+   outputs = [ "out" "dev" ];

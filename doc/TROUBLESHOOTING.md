@@ -5,6 +5,33 @@ Přidávat pouze věci, které skutečně fungovaly.
 
 ---
 
+## U-Boot (tauchgang v2026.07) nefunguje na enchilada — zdokumentované selhání
+
+Testováno: binary `boot-oneplus-enchilada.img` z alt-mobile CI (SHA256: `0764b6ba...`).
+
+**Selhání 1 — ext4 "invalid extend blk":**
+U-Boot načte z boot_a, zkusí číst `/boot/extlinux/extlinux.conf` z userdata (LUN 0 ext4).
+Selže s `invalid extend blk` → padne do fastboot módu.
+Příčina: buď zbytková ext4 korupce nebo nepodporovaná ext4 feature (64bit/metadata_csum_seed).
+
+**Selhání 2 — fastboot boot odmítne boot.img:**
+`fastboot boot nixos-boot.img` selže s `header_version must be >= 2 to get dtb`.
+Příčina: mobile-nixos buildí Android boot.img header v0, U-Boot vyžaduje v2 (s DTB sekcí).
+
+**Selhání 3 — chybí FDT podpora:**
+`FDT and ATAGS support not compiled in` — U-Boot binary nemá `CONFIG_OF_LIBFDT`,
+nemůže předat device tree kernelu. Bez toho nelze nabootovat žádný moderní ARM Linux.
+
+**Selhání 4 — fastboot flash nefunguje:**
+`fastboot flash boot_a` → `invalid partition or device`
+`fastboot flash boot` → `bad device specification mmc boot`
+U-Boot fastboot hledá MMC místo UFS, partice nezná.
+
+**Závěr:** Tento U-Boot binary je nepoužitelný pro enchilada s NixOS.
+Trvalé řešení: btrfs rootfs (superblock na 64KB, mimo LBA 1 kam ABL píše).
+
+---
+
 ## Telefon se zasekne na boot logu (OnePlus logo), žádný NixOS
 
 **Příčiny a řešení (v pořadí co zkusit):**

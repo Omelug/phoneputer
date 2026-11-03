@@ -33,6 +33,8 @@
   # Do NOT force wireless.enable = false — NM sets it to mkDefault true to get wpa_supplicant installed.
   networking.networkmanager.enable = true;
 
+  services.xserver.xkb.layout = "us,cz";
+
   services.desktopManager.phosh = {
     enable = true;
     user = "nixos";
@@ -153,6 +155,9 @@
     settings = {
       "org/gnome/desktop/screensaver".lock-enabled = false;
       "org/gnome/desktop/interface".monospace-font-name = "Noto Sans Mono 9";
+      # Remove stevia from allow-important so it cannot override the silent profile.
+      # Default list is ['mobi.phosh.Stevia','org.sigxcpu.FbdAlertSlider','org.gnome.clocks','sm.puri.OSK0'].
+      "org/sigxcpu/feedbackd".allow-important = [ "org.sigxcpu.FbdAlertSlider" "org.gnome.clocks" ];
     };
   }];
 
@@ -289,7 +294,7 @@
   # Waydroid: Android container for running F-Droid/Android apps.
   # Kernel has ANDROID_BINDER_IPC=y, PSI=y, MEMFD_CREATE=y — all requirements met.
   # After first deploy: run `waydroid init` once to download Android image (~500 MB).
-  virtualisation.waydroid.enable = true;
+  # virtualisation.waydroid.enable = true;
 
   # Build on phone with ccache (C/C++, kernel) and sccache (Rust) for fast rebuilds.
   # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)

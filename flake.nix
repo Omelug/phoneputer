@@ -50,6 +50,8 @@
         patches = [
           ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch
           ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
+          ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
+          ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
         ];
       };
       baseModules = [

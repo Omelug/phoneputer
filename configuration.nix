@@ -15,13 +15,21 @@
 
   mobile.boot.boot-control.enable = false;
 
+  # mobile-nixos builds DTBs via its own kernel builder; nixpkgs device-tree module
+  # is not needed and its default (kernel.buildDTBs) doesn't exist on mobile-nixos kernels.
+  hardware.deviceTree.enable = lib.mkDefault false;
+
   # nixpkgs 2026-10+ compat fixes applied after mobile-nixos overlays (lib.mkAfter).
   nixpkgs.overlays = lib.mkAfter [(final: super: {
-    # device-tree.nix reads kernel.buildDTBs; mobile-nixos kernels don't set it.
     systemBuild-structuredConfig = _version: {};
     # gadget-tool (pname=gt, version=git → drv name gt-git): CMakeLists.txt requires cmake_minimum < 3.5.
     gadget-tool = super.gadget-tool.overrideAttrs (old: {
       cmakeFlags = (old.cmakeFlags or []) ++ [ "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ];
+    });
+    # libinput 1.31.x added lua as a required dep for the quirks tool; nixpkgs packaging
+    # at this pin doesn't include it yet.
+    libinput = super.libinput.overrideAttrs (old: {
+      buildInputs = (old.buildInputs or []) ++ [ final.lua5_4 ];
     });
   })];
 

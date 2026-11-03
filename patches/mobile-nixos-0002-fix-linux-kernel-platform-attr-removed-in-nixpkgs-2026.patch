@@ -11,7 +11,7 @@ Provide fallback via `or` — aarch64 defaults to Image + DTB=true.
  1 file changed, 4 insertions(+), 3 deletions(-)
 
 --- a/overlay/mobile-nixos/kernel/builder.nix
-+++ b/overlay/mobile-nixos/kernel/builder.nix
++++ b/overlay/mobile-niake build-phoshxos/kernel/builder.nix
 @@ -162,9 +162,10 @@
 
  # Used to provide the default kernelFile

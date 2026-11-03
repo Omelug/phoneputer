@@ -4,15 +4,21 @@
   # btrfs primary superblock is always at byte 65536 (64KB = LBA 16 with 4096-byte sectors).
   # ABL writes GPT to LBA 0–5 (20KB) of userdata on every Android boot.img boot —
   # ext4 superblock at byte 1024 (LBA 0) is in that range; btrfs is not.
-  mobile.generatedFilesystems.rootfs.filesystem = lib.mkForce "btrfs";
+  #
+  # ponytail: lib.mkDefault (priority 1000) matches the outer priority of rootfs.nix so both
+  # module definitions survive filterOverrides' in attrsOf merge. The inner lib.mkForce
+  # then beats rootfs.nix's undecorated "ext4" (default priority 100) for filesystem.
+  mobile.generatedFilesystems.rootfs = lib.mkDefault {
+    filesystem = lib.mkForce "btrfs";
+  };
 
   fileSystems."/" = lib.mkForce {
     device = "/dev/disk/by-label/NIXOS_SYSTEM";
     fsType = "btrfs";
   };
 
-  # btrfs-progs needed in stage-1 for fsck; keep e2fsprogs out of initrd.
-  mobile.boot.stage-1.extraUtils = lib.mkForce [
+  # Add btrfs-progs alongside e2fsprogs in stage-1 for fsck.
+  mobile.boot.stage-1.extraUtils = [
     { package = pkgs.btrfs-progs; }
   ];
 

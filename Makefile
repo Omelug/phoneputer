@@ -98,12 +98,14 @@ $(RESULTS):
 build: | $(RESULTS)
 	nix build \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
-		--out-link $(RESULT_MOBILE)
+		--out-link $(RESULT_MOBILE) \
+		--log-format multiline
 
 build-phosh: | $(RESULTS)
 	nix build \
 		'.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-fastboot-images' \
-		--out-link $(RESULT_MOBILE)
+		--out-link $(RESULT_MOBILE) \
+		--log-format multiline
 
 $(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img:
 	$(MAKE) build

@@ -58,17 +58,19 @@
         (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
         agenix.nixosModules.default
         ./configuration.nix
+        ./kernel-ccache.nix
       ];
     in {
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = { inherit mobile-nixos-patched; };
           modules = baseModules;
         };
 
         phoneputer-phosh = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor; };
+          specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor mobile-nixos-patched; };
           modules = baseModules ++ [
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix

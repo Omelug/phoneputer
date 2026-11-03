@@ -58,6 +58,7 @@
         (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
         agenix.nixosModules.default
         ./configuration.nix
+        ./kernel-ccache.nix
       ];
     in {
       nixosConfigurations = {

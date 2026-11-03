@@ -283,6 +283,7 @@ boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
 ## Upozornění / known issues
 
 - **qdl v2.6 uint32 overflow**: soubory > 4 GB se flashují špatně – zapíše se jen `file_size mod 2^32` bytů. system.img musí být < 4 GB. Proto je configuration.nix minimální (bez DE). GNOME build byl 4.25 GB → zapsal se jen 269 MB.
+- **qdl v2.6 display bug**: soubory 2–4 GB zobrazují záporný byte count (`printf("%d", size_t)` — signed int32 overflow při 3.2 GB = -1097678848). Write je 64-bit clean, data jsou správně zapsaná. Ignorovat, pokud qdl hlásí `flashed ... successfully`.
 
 
 

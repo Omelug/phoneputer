@@ -59,6 +59,7 @@
         agenix.nixosModules.default
         ./configuration.nix
         ./kernel-ccache.nix
+        ./btrfs-rootfs.nix
       ];
     in {
       nixosConfigurations = {

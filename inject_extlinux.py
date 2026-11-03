@@ -69,8 +69,8 @@ def inject(image: str) -> None:
     if not os.access(image, os.W_OK):
         die(f"Image is read-only: {image}  (pass a writable copy, not a Nix store path)")
 
-    # (?!\S) = must be end of token — excludes -linux-6.4.0-modules, -linux-6.4.0-dev, etc.
-    kernel_dir = find_store_entry(image, r"(\S+-linux-\d+\.\d+\.\d+)(?!\S)",  "Linux kernel")
+    # [^\s]* captures the full version including rc/date suffixes; lookbehinds exclude -modules/-dev.
+    kernel_dir = find_store_entry(image, r"(\S+-linux-\d+\.\d+\.\d+[^\s]*)(?<!-modules)(?<!-dev)", "Linux kernel")
     initrd_dir  = find_store_entry(image, r"(\S+-mobile-nixos-initrd-\S+?)(?!\S)", "mobile-nixos initrd")
 
     kernel  = f"/nix/store/{kernel_dir}/Image.gz"

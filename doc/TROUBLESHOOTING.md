@@ -191,6 +191,26 @@ Vyžaduje `services.openssh.enable = true` v configuration.nix (je tam).
 
 ---
 
+## qdl: `failed to read sahara request from device`
+
+**Příčina:** qdl se připojil k zařízení (PID 0x9008) ale Sahara handshake selhal.
+
+**Checklist před každým EDL flashem:**
+
+1. **Baterie** — phone musí mít alespoň ~30% nabití. EDL při vybité baterii selže nebo se odpojí uprostřed flashe.
+2. **Pořadí** — **nejdřív spusť qdl** (nechej čekat na `Waiting for EDL device`), pak teprve triggeruj EDL. Opačné pořadí = Sahara timeout.
+3. **Power cycle** — pokud předchozí pokus selhal, phone je stále v EDL se zatuhlou Sahara session. Musíš ho plně vypnout (drž power 15s) a začít znovu.
+4. **udev pravidlo** — nutné po každém rebootu laptopu: `make udev`
+
+```bash
+make udev                     # terminál 1 (jednou po rebootu laptopu)
+make flash-system-send        # terminál 1 — spustí qdl a čeká na "Waiting for EDL device"
+adb reboot edl                # terminál 2 — IHNED po zobrazení "Waiting for EDL device"
+# nebo hardware combo (phone vypnutý): drž Vol Up + Vol Down + zapoj USB
+```
+
+---
+
 ## Build selže kvůli Pi builderu (no network)
 
 Pi na 10.0.0.2 nemá přístup k cache.nixos.org → `nix build` selže.

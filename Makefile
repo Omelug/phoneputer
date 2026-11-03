@@ -23,7 +23,7 @@ RESULT_SYSTEM_PHOSH := $(RESULTS)/result-system-phosh
 
 NIXOS_SYSTEM_IMG  := $(RESULTS)/nixos-system.img
 NIXOS_BOOT_IMG    := $(RESULTS)/nixos-boot.img
-NIXOS_SYSTEM_EXT  := $(RESULTS)/nixos-system-extlinux.img
+NIXOS_SYSTEM_RAW  := $(RESULTS)/nixos-system-raw.img
 NIXOS_SYSTEM_P1   := $(RESULTS)/nixos-system-p1.img
 NIXOS_SYSTEM_P2   := $(RESULTS)/nixos-system-p2.img
 RAWPROGRAM_SYSTEM := $(RESULTS)/rawprogram_system_split.xml
@@ -35,7 +35,7 @@ SPLIT_AT       := 500000
 
 ## Phony targets ###############################################################
 
-.PHONY: help build build-phosh symlinks inject-extlinux flash-system flash-boot flash-uboot \
+.PHONY: help build build-phosh symlinks flash-system flash-system-send flash-boot flash-uboot \
         deploy deploy-switch deploy-phosh deploy-switch-phosh rebuild-phosh-on-phone \
         rebuild-phosh-wifi update-kernel update-kernel-config init-results ssh usb-internet monitor udev
 
@@ -50,7 +50,7 @@ help:
 	@echo "Build + flash:"
 	@echo "  make build          - build NixOS minimal (aarch64)"
 	@echo "  make build-phosh    - build phoneputer-phosh (Phosh + sdm845-next kernel)"
-	@echo "  make flash-system   - inject extlinux.conf, split, flash userdata via EDL"
+	@echo "  make flash-system   - convert sparse→raw, split, flash userdata via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo "  make flash-uboot    - flash U-Boot to boot_a via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
@@ -122,23 +122,18 @@ symlinks: $(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img $(VBMETA_OFF) $(
 	ln -sf $(CURDIR)/$(UBOOT_IMG)                 $(RESULTS)/uboot.img
 	cp rawprogram_uboot.xml $(RESULTS)/rawprogram_uboot.xml
 
-## Inject /boot/extlinux/extlinux.conf for U-Boot #############################
+## Convert Android sparse system image to raw ext4 for split+flash ############
 
-$(NIXOS_SYSTEM_EXT): symlinks
-	@echo "Copying system image (~30s)..."
-	cp --sparse=auto $(NIXOS_SYSTEM_IMG) $@
-	chmod u+w $@
-	@echo "Injecting /boot/extlinux/extlinux.conf..."
-	python3 inject_extlinux.py $@
-
-inject-extlinux: $(NIXOS_SYSTEM_EXT)
+$(NIXOS_SYSTEM_RAW): symlinks
+	@echo "Converting Android sparse image to raw ext4 (~60s, needs ~1 GB extra space)..."
+	simg2img $(NIXOS_SYSTEM_IMG) $@
 
 ## Flash system (userdata) ####################################################
 
-$(RAWPROGRAM_SYSTEM): $(NIXOS_SYSTEM_EXT)
+$(RAWPROGRAM_SYSTEM): $(NIXOS_SYSTEM_RAW)
 	python3 -c "\
 import os; \
-sz = os.path.getsize('$(NIXOS_SYSTEM_EXT)'); \
+sz = os.path.getsize('$(NIXOS_SYSTEM_RAW)'); \
 sectors = sz // 4096; \
 p1 = $(SPLIT_AT); \
 p2 = sectors - p1; \
@@ -149,26 +144,33 @@ assert p2 > 0, f'system.img too small: {sz} bytes, need > {p1*4096}'; \
 open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <!-- system.img: {sectors} sectors, split at {p1} -->\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-system-p1.img\" label=\"userdata\" num_partition_sectors=\"{p1}\" partofsingleimage=\"false\" physical_partition_number=\"0\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x186f40000\" start_sector=\"{ustart}\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-system-p2.img\" label=\"userdata\" num_partition_sectors=\"{p2}\" partofsingleimage=\"false\" physical_partition_number=\"0\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"{hex(p2s*4096)}\" start_sector=\"{p2s}\" />\n</data>\n''')\
 "
 
-$(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2): $(NIXOS_SYSTEM_EXT)
-	@SECTORS=$$(( $$(stat -c%s $(NIXOS_SYSTEM_EXT)) / 4096 )); \
-	echo "Splitting system-extlinux.img ($$SECTORS sectors)..."
-	dd if=$(NIXOS_SYSTEM_EXT) of=$(NIXOS_SYSTEM_P1) bs=4096 skip=0           count=$(SPLIT_AT) status=progress
-	dd if=$(NIXOS_SYSTEM_EXT) of=$(NIXOS_SYSTEM_P2) bs=4096 skip=$(SPLIT_AT)                   status=progress
+$(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2): $(NIXOS_SYSTEM_RAW)
+	@SECTORS=$$(( $$(stat -c%s $(NIXOS_SYSTEM_RAW)) / 4096 )); \
+	echo "Splitting system-raw.img ($$SECTORS sectors)..."
+	dd if=$(NIXOS_SYSTEM_RAW) of=$(NIXOS_SYSTEM_P1) bs=4096 skip=0           count=$(SPLIT_AT) status=progress
+	dd if=$(NIXOS_SYSTEM_RAW) of=$(NIXOS_SYSTEM_P2) bs=4096 skip=$(SPLIT_AT)                   status=progress
 
 flash-system: $(LOADER)
-	rm -f $(NIXOS_SYSTEM_EXT) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2) $(RAWPROGRAM_SYSTEM)
+	rm -f $(NIXOS_SYSTEM_RAW) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2) $(RAWPROGRAM_SYSTEM)
 	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
 	@echo ">>> Flash userdata — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && sudo nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml
 
+flash-system-send: $(LOADER)
+	@test -f $(NIXOS_SYSTEM_P1) || (echo "ERROR: run 'make flash-system' first"; exit 1)
+	@test -f $(NIXOS_SYSTEM_P2) || (echo "ERROR: run 'make flash-system' first"; exit 1)
+	@test -f $(RAWPROGRAM_SYSTEM) || (echo "ERROR: run 'make flash-system' first"; exit 1)
+	@echo ">>> Flash userdata (existing split) — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && sudo nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml
+
 ## Flash NixOS boot.img to boot_a #############################################
 
-$(RAWPROGRAM_BOOT): $(NIXOS_BOOT_IMG)
+$(RAWPROGRAM_BOOT): $(NIXOS_BOOT_IMG) $(VBMETA_OFF) $(DTBO_EMPTY)
 	python3 -c "\
 import os; \
 sz = os.path.getsize('$(NIXOS_BOOT_IMG)'); \
 sectors = (sz + 4095) // 4096; \
-open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n</data>\n''')"
+open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"16\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''')"
 
 flash-boot: $(RAWPROGRAM_BOOT) $(NIXOS_BOOT_IMG) $(LOADER)
 	@echo ">>> Flash NixOS boot.img to boot_a — in a second terminal run: adb reboot edl"
@@ -274,7 +276,7 @@ update-kernel-config:
 
 init-results: | $(RESULTS)
 	@echo "Migrating build outputs to results/..."
-	@for f in nixos-system-extlinux.img nixos-system-p1.img nixos-system-p2.img \
+	@for f in nixos-system-raw.img nixos-system-p1.img nixos-system-p2.img \
 	           rawprogram_system_split.xml rawprogram_boot.xml dtbo_empty.img; do \
 	  [ -e "$$f" ] && mv "$$f" $(RESULTS)/ && echo "  moved $$f → $(RESULTS)/$$f" || true; \
 	done

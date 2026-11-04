@@ -75,6 +75,7 @@
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";
   services.openssh.settings.PasswordAuthentication = true;
+  services.openssh.settings.StrictModes = false;
 
   age.secrets.root-password.file = ./secrets/root-password.age;
   age.secrets.wifi-eduroam.file = ./secrets/wifi-eduroam.age;

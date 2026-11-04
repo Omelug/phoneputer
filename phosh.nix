@@ -201,15 +201,6 @@
     serviceConfig = { ExecStart = "${pkgs.wireplumber}/bin/wireplumber"; Restart = "on-failure"; };
   };
 
-  # Disable WirePlumber's libcamera monitor — it holds camera devices open exclusively,
-  # blocking direct libcamera access from megapixels/snapshot. Apps use libcamera directly.
-  environment.etc."wireplumber/wireplumber.conf.d/50-no-camera-monitor.conf".text = ''
-    wireplumber.profiles = {
-      main = {
-        monitor.libcamera = disabled
-      }
-    }
-  '';
 
   programs.calls.enable = true;
 

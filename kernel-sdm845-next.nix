@@ -50,7 +50,10 @@ in
   mobile.boot.stage-1.kernel.package = lib.mkForce ((pkgs.callPackage ({ mobile-nixos, ... }:
     mobile-nixos.kernel-builder {
       version = kVersion;
-      configfile = ./kernel/sdm845-bengalos.config;
+      # ponytail: concat — kconfig takes last occurrence, base config unchanged.
+      configfile = pkgs.runCommand "sdm845-minimal-merged.config" {} ''
+        cat ${./kernel/sdm845-bengalos.config} ${./kernel/sdm845-modules-minimal.config} > $out
+      '';
       src = sdm845-linux;
       patches = [ ./patches/kernel-0001-bq27xxx-add-0x7411-device-type-for-oneplus6.patch ];
       isModular = true;

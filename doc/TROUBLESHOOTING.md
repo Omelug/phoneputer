@@ -235,6 +235,78 @@ ssh root@localhost -p 2222 'nix-env -p /nix/var/nix/profiles/system --set /tmp/n
 
 ---
 
+## stage-1 FATAL: `resize2fs -f` selže po přechodu na btrfs
+
+**Příčina:** `fix_auto_resize.rb` kontroluje `@type` z initrd — hodnota je kompilovaná do boot.img při buildu.
+Pokud reflashuješ jen systém (`make flash-system`) ale ne boot (`make flash-boot`), initrd má stále `@type = "ext4"`,
+spustí `e2fsck` + `resize2fs` na btrfs partition → selže → FATAL.
+
+**Symptom v stage-1.log:**
+```
+e2fsck: Bad magic number in super-block while trying to open /dev/disk/by-label/NIXOS_SYSTEM
+/dev/disk/by-label/NIXOS_SYSTEM contains a btrfs file system labelled 'NIXOS_SYSTEM'
+Command failed... `resize2fs -f /dev/disk/by-label/NIXOS_SYSTEM` (1)
+```
+
+**Řešení:** Flashuj boot.img po každém přechodu ext4 → btrfs:
+```bash
+make flash-boot   # T1: spustí qdl
+adb reboot edl    # T2: ihned po "Waiting for EDL device"
+```
+
+---
+
+## sshd selže: `Missing privilege separation directory: /var/empty`
+
+**Příčina:** Na čerstvém btrfs rootfs (první boot po EDL flashi) neexistuje `/var/empty`.
+NixOS aktivace ji vytvoří až po prvním `switch-to-configuration`, ale SSH potřebuje adresář hned.
+
+**Symptom:** `journalctl -u sshd` → `Missing privilege separation directory: /var/empty`
+
+**Řešení (jednorázové přes ADB):**
+```bash
+adb shell 'mkdir -p /var/empty && chmod 0711 /var/empty && systemctl reset-failed sshd && systemctl start sshd'
+```
+
+---
+
+## agenix: root heslo nefunguje po reflashi rootfs
+
+**Příčina:** `root-password.age` je zašifrovaný na SSH host key telefonu. Nový rootfs = nové host klíče → agenix nemůže dešifrovat → heslo nenastaveno.
+
+**Symptom:** SSH spojení se odmítá i se správným heslem.
+
+**Rychlý fix (dočasný přístup):**
+```bash
+adb shell 'echo "root:nixtheplanet" | chpasswd'
+```
+
+**Trvalé řešení — aktualizovat agenix-rules.nix s novým host klíčem:**
+```bash
+# Zjisti nový host key:
+adb shell 'cat /etc/ssh/ssh_host_ed25519_key.pub'
+
+# Aktualizuj secrets/agenix-rules.nix → pole phone = "..."
+# Pak re-encrypt:
+cd /home/nixos/CLionProjects/phoneputer
+nix run nixpkgs#agenix -- -r -i ~/.ssh/id_ed25519
+# Pak make deploy-switch-phosh pro plný deploy
+```
+
+---
+
+## SSH: `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED`
+
+**Příčina:** Nový rootfs = nové SSH host klíče. known_hosts má starý záznam.
+
+**Řešení:**
+```bash
+ssh-keygen -R '[localhost]:2222'
+ssh root@localhost -p 2222
+```
+
+---
+
 ## Jak číst stage-1 logy
 
 ```bash

@@ -37,6 +37,7 @@ SPLIT_AT       := 500000
 
 .PHONY: help build build-phosh symlinks flash-system flash-system-send flash-boot flash-uboot \
         deploy deploy-switch deploy-phosh deploy-switch-phosh rebuild-phosh-on-phone \
+        rebuild-phosh-detach rebuild-phosh-log \
         rebuild-phosh-wifi update-kernel update-kernel-config init-results ssh usb-internet monitor udev
 
 ## Help #######################################################################
@@ -58,7 +59,9 @@ help:
 	@echo "Deploy (after first boot — no EDL needed):"
 	@echo "  make deploy-switch-phosh   - phosh: build + push + activate immediately"
 	@echo "  make deploy-phosh          - phosh: build + push + activate on next reboot"
-	@echo "  make rebuild-phosh-on-phone - rsync + build natively on phone via ADB"
+	@echo "  make rebuild-phosh-on-phone - rsync + build natively on phone via ADB (interactive)"
+	@echo "  make rebuild-phosh-detach   - rsync + build detached (safe to disconnect laptop)"
+	@echo "  make rebuild-phosh-log      - follow detached build log via ADB"
 	@echo "  make rebuild-phosh-wifi     - rsync + build natively on phone via WiFi (PHONE_IP=x.x.x.x)"
 	@echo "  make deploy / deploy-switch - minimal config variants"
 	@echo ""
@@ -238,6 +241,18 @@ rebuild-phosh-on-phone:
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+
+## Build detached — safe to disconnect laptop (logs via journald) ##############
+
+rebuild-phosh-detach:
+	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
+		| adb shell 'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
+	adb shell 'systemd-run --unit=nixos-rebuild-phosh --working-directory=/root/phoneputer \
+		nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+	@echo "Build started. Follow with: make rebuild-phosh-log"
+
+rebuild-phosh-log:
+	adb shell 'journalctl -fu nixos-rebuild-phosh'
 
 ## Build on phone over WiFi (no ADB needed) ####################################
 

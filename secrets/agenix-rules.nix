@@ -2,7 +2,7 @@ let
   # This laptop (awdwadaw@adwadaw.cz)
   laptop = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ+P8zYk8FeA0Wx4CCztN1wbQsvewNjpcRCx8z44zl2";
   # Phone SSH host key (from ~/.ssh/known_hosts — [localhost]:2222)
-  phone = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGQYPvM7XJRS2JQZhc1SVFxTvmW/K0KJHr7K/GE7eG2J";
+  phone = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAV5WfpvFpQWyhBlrvjnHE0sXxX5L8y9zfK+XA+o8xlv";
   all = [ laptop phone ];
 in {
   "root-password.age".publicKeys = all;

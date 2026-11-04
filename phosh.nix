@@ -26,7 +26,7 @@
   users.users.nixos = {
     isNormalUser = true;
     hashedPasswordFile = config.age.secrets.nixos-password.path;
-    extraGroups = [ "wheel" "video" "audio" "networkmanager" "dialout" "feedbackd" ];
+    extraGroups = [ "wheel" "video" "audio" "networkmanager" "dialout" "feedbackd" "seat" ];
   };
 
   # NetworkManager for Phosh WiFi settings.
@@ -56,6 +56,12 @@
   systemd.services."autovt@tty1".enable = false;
   # Prevent logind from auto-spawning any VTs (phone has no physical VT switcher)
   services.logind.settings.Login = { NAutoVTs = 0; ReserveVT = 0; };
+
+  # seatd provides /run/seatd.sock — builtin seatd in phoc can't open /dev/tty0 without root.
+  services.seatd.enable = true;
+
+  # Force GLES2 renderer — Vulkan/turnip init fails (phoc 0.54 tries Vulkan first).
+  systemd.services.phosh.environment.WLR_RENDERER = "gles2";
 
   # Firmware: GPU (a630_zap), WiFi (ath10k WCN3990), modem/DSP, BT NVM.
   # Source: firmware-oneplus-sdm845 (sdm845-mainline GitLab) — same source as mobile-nixos uses.
@@ -120,6 +126,7 @@
   ];
 
   hardware.sensor.iio.enable = true;
+  hardware.graphics.enable = true;
 
   # UPower: battery indicator in Phosh reads from UPower; mobile-nixos doesn't enable it automatically.
   # Battery gauge: bq27441-battery@55 (ti,bq27411) is DT-enabled and auto-probes via bq27xxx_battery_i2c.

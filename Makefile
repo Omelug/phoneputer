@@ -89,6 +89,7 @@ usb-internet:
 	  echo "  Check available interfaces: ip -br link show"; \
 	  echo "  Set manually:               make usb-internet USB_IFACE=<iface>"; \
 	  exit 1; }
+	ip link set $(USB_IFACE) up
 	ip addr replace 10.66.0.1/24 dev $(USB_IFACE)
 	sysctl -w net.ipv4.ip_forward=1
 	iptables -t nat -C POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE 2>/dev/null || \

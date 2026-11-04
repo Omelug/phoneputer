@@ -64,6 +64,10 @@
   swapDevices = [ { device = "/swapfile"; size = 4096; } ];
   systemd.services."mkswap-swapfile".path = [ pkgs.btrfs-progs ];
 
+  services.avahi.enable = false;
+  services.nscd.enable = false;
+  system.nssModules = lib.mkForce [];
+
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";
   services.openssh.settings.PasswordAuthentication = true;

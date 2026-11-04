@@ -61,7 +61,13 @@
   services.seatd.enable = true;
 
   # Force GLES2 renderer — Vulkan/turnip init fails (phoc 0.54 tries Vulkan first).
-  systemd.services.phosh.environment.WLR_RENDERER = "gles2";
+  # EGL paths: mobile-nixos overrides hardware.graphics so /run/opengl-driver isn't created;
+  # set vendor/driver paths directly so libglvnd finds Mesa.
+  systemd.services.phosh.environment = {
+    WLR_RENDERER = "gles2";
+    __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
+    LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
+  };
 
   # Firmware: GPU (a630_zap), WiFi (ath10k WCN3990), modem/DSP, BT NVM.
   # Source: firmware-oneplus-sdm845 (sdm845-mainline GitLab) — same source as mobile-nixos uses.

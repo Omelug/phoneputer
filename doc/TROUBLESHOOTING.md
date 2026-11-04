@@ -295,6 +295,26 @@ nix run nixpkgs#agenix -- -r -i ~/.ssh/id_ed25519
 
 ---
 
+## Btrfs filesystem zabírá jen část oddílu (po EDL flashi)
+
+**Příčina:** `system.img` je naflashován jako pevná velikost (~17 GB). Filesystem nezabírá
+celý fyzický oddíl userdata.
+
+**Symptom:**
+```
+/dev/disk/by-label/NIXOS_SYSTEM  17314816 ...  92% /
+```
+
+**Řešení** (vyžaduje internet — USB tethering nebo WiFi):
+```bash
+nix --extra-experimental-features 'nix-command flakes' run nixpkgs#btrfs-progs -- filesystem resize max /
+df -h /
+```
+
+Po resize filesystem zabírá celý oddíl (~116 GB).
+
+---
+
 ## SSH: `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED`
 
 **Příčina:** Nový rootfs = nové SSH host klíče. known_hosts má starý záznam.

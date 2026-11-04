@@ -62,6 +62,7 @@
   };
 
   swapDevices = [ { device = "/swapfile"; size = 4096; } ];
+  systemd.services."mkswap-swapfile".path = [ pkgs.btrfs-progs ];
 
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";

@@ -1,10 +1,9 @@
 { pkgs, ... }:
 {
-  # Extend the existing ADB composite gadget (g1) with an ECM ethernet function.
-  # Stage-1 sets up g1 with ffs.adb; this service adds ecm.usb0 alongside it.
-  # Detaching/re-attaching UDC briefly disconnects ADB — happens once at boot.
+  # Extend stage-1 ADB gadget (g1) with ECM ethernet function.
+  # If g1 doesn't exist yet, wait — it's created by adbd in stage-1 and persists.
   systemd.services.usb-gadget-ecm = {
-    description = "Add ECM ethernet to ADB USB gadget";
+    description = "Add ECM ethernet to USB gadget";
     wantedBy = [ "network-pre.target" ];
     before = [ "network-pre.target" ];
     after = [ "sys-kernel-config.mount" ];
@@ -13,9 +12,20 @@
       RemainAfterExit = true;
       ExecStart = pkgs.writeShellScript "usb-gadget-ecm" ''
         GADGET=/sys/kernel/config/usb_gadget/g1
-        [ -d "$GADGET" ] || exit 1
-        [ -d "$GADGET/functions/ecm.usb0" ] && exit 0  # already added
-        UDC=$(cat "$GADGET/UDC")
+        # Fall back to creating our own gadget if stage-1 didn't create g1
+        if [ ! -d "$GADGET" ]; then
+          mkdir -p "$GADGET/strings/0x409"
+          echo 0x1d6b > "$GADGET/idVendor"
+          echo 0x0104 > "$GADGET/idProduct"
+          echo "phoneputer" > "$GADGET/strings/0x409/product"
+          echo "NixOS"      > "$GADGET/strings/0x409/manufacturer"
+          mkdir -p "$GADGET/configs/c.1/strings/0x409"
+          echo "ECM" > "$GADGET/configs/c.1/strings/0x409/configuration"
+        fi
+
+        [ -d "$GADGET/functions/ecm.usb0" ] && exit 0
+
+        UDC=$(cat "$GADGET/UDC" 2>/dev/null || ls /sys/class/udc | head -1)
         echo "" > "$GADGET/UDC"
         mkdir -p "$GADGET/functions/ecm.usb0"
         ln -sf "$GADGET/functions/ecm.usb0" "$GADGET/configs/c.1/ecm.usb0"

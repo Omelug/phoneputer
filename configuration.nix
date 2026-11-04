@@ -42,19 +42,23 @@
   # nixos-rebuild boot updates it on each rebuild — no EDL needed for future updates.
   boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
 
+  networking.networkmanager.wifi.powersave = false;
+
   # WIFI_EDUROAM_PASSWORD injected from age-decrypted environmentFile at activation.
   networking.networkmanager.ensureProfiles = {
     environmentFiles = [ config.age.secrets.wifi-eduroam.path ];
     profiles."eduroam" = {
-      connection = { id = "eduroam"; type = "wifi"; };
-      wifi = { mode = "infrastructure"; ssid = "eduroam"; };
+      connection = { id = "eduroam"; type = "wifi"; auth-retries = "0"; };
+      wifi = { mode = "infrastructure"; ssid = "eduroam"; cloned-mac-address = "stable"; };
       wifi-security = { key-mgmt = "wpa-eap"; };
       "802-1x" = {
         eap = "peap";
-        anonymous-identity = "anonymous@vutbr.cz";
+        anonymous-identity = "anonymous@vut.cz";
         identity = "xjanecv00@vut.cz";
         password = "$WIFI_EDUROAM_PASSWORD";
+        password-flags = "0;";
         phase2-auth = "mschapv2";
+        system-ca-certs = "false";
       };
       ipv4 = { method = "auto"; };
       ipv6 = { method = "auto"; };
@@ -97,6 +101,7 @@
   environment.systemPackages = with pkgs; [
     curl
     git
+    iw
   ];
 
   services.udev.extraRules = ''

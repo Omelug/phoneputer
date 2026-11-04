@@ -27,6 +27,7 @@
     isNormalUser = true;
     hashedPasswordFile = config.age.secrets.nixos-password.path;
     extraGroups = [ "wheel" "video" "audio" "networkmanager" "dialout" "feedbackd" "seat" ];
+    openssh.authorizedKeys.keys = config.users.users.root.openssh.authorizedKeys.keys;
   };
 
   # NetworkManager for Phosh WiFi settings.
@@ -153,7 +154,9 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.flatpak}/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo";
+      ExecStart = pkgs.writeShellScript "flatpak-add-flathub" ''
+        ${pkgs.flatpak}/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+      '';
     };
   };
 
@@ -198,6 +201,16 @@
     serviceConfig = { ExecStart = "${pkgs.wireplumber}/bin/wireplumber"; Restart = "on-failure"; };
   };
 
+  # Disable WirePlumber's libcamera monitor — it holds camera devices open exclusively,
+  # blocking direct libcamera access from megapixels/snapshot. Apps use libcamera directly.
+  environment.etc."wireplumber/wireplumber.conf.d/50-no-camera-monitor.conf".text = ''
+    wireplumber.profiles = {
+      main = {
+        monitor.libcamera = disabled
+      }
+    }
+  '';
+
   programs.calls.enable = true;
 
   environment.systemPackages = with pkgs; [
@@ -219,6 +232,7 @@
     newsflash                 # RSS reader (GTK4/libadwaita, adaptive)
     gnome-calculator          # calculator
     snapshot                  # GNOME camera (libcamera pipeline — needs camera modules loaded)
+    megapixels                # mobile camera app (libcamera, manual AF/ISO/shutter)
     phosh-mobile-settings     # scale-to-fit toggle for non-adaptive apps + mobile tweaks
     v4l-utils                 # media-ctl for camera pipeline debugging
     htop

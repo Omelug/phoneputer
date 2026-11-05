@@ -7,6 +7,27 @@
 
 {
   time.timeZone = "Europe/Prague";
+  # Phone has no battery-backed RTC — boots to 1970, TLS certs fail until NTP syncs.
+  # On first boot: set clock to 2025-01-01 so TLS works, WiFi connects, NTP syncs.
+  # After that: systemd-timesyncd saves/restores clock across reboots automatically.
+  services.timesyncd.enable = true;
+  systemd.services.systemd-timesyncd.after = [ "local-fs.target" ];
+  systemd.services.set-initial-clock = {
+    wantedBy = [ "sysinit.target" ];
+    before = [ "network-pre.target" ];
+    after = [ "local-fs.target" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      # ponytail: hardcoded floor, bump if certs fail after 2027
+      ExecStart = pkgs.writeShellScript "set-initial-clock" ''
+        if [ "$(${pkgs.coreutils}/bin/date +%s)" -lt 1735689600 ]; then
+          ${pkgs.coreutils}/bin/date -s @1735689600
+        fi
+      '';
+    };
+  };
 
   nixpkgs.config.allowUnfree = true;
   # chatty depends on libolm (deprecated Matrix E2E lib with known side-channel issues).
@@ -49,7 +70,7 @@
     environmentFiles = [ config.age.secrets.wifi-eduroam.path ];
     profiles."eduroam" = {
       connection = { id = "eduroam"; type = "wifi"; auth-retries = "0"; };
-      wifi = { mode = "infrastructure"; ssid = "eduroam"; cloned-mac-address = "stable"; };
+      wifi = { mode = "infrastructure"; ssid = "eduroam"; cloned-mac-address = "permanent"; };
       wifi-security = { key-mgmt = "wpa-eap"; };
       "802-1x" = {
         eap = "peap";
@@ -64,6 +85,7 @@
       ipv6 = { method = "auto"; };
     };
   };
+  networking.modemmanager.enable = true;
 
   swapDevices = [ { device = "/swapfile"; size = 4096; } ];
   systemd.services."mkswap-swapfile".path = [ pkgs.btrfs-progs ];

@@ -6,7 +6,7 @@
   imports = [
     ./apps/tuxdoctor.nix
     ./apps/openvlak.nix
-    ./apps/gnfc.nix
+    #./apps/gnfc.nix
     ./apps/usb-networking.nix
   ];
 
@@ -203,6 +203,10 @@
 
 
   programs.calls.enable = true;
+
+  environment.sessionVariables = {
+    MOZ_ENABLE_WAYLAND = "1";
+  };
 
   environment.systemPackages = with pkgs; [
     pipewire wireplumber      # camera portal (PipeWire daemon, no audio shims)

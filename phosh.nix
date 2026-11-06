@@ -253,7 +253,17 @@
     #pure-maps                 # mobile-friendly maps + navigation (offline OSM via OSM Scout Server)
   ];
 
-  boot.kernelModules = [ "rmi_i2c" "pmi8998_fg" "ath10k_snoc" "imx519" "imx376" "qcom_camss" ];
+    boot.kernelModules = [
+      "qrtr"
+      "cfg80211"
+      "mac80211"
+      "ath10k_snoc"
+      "rmi_i2c"
+      "pmi8998_fg"
+      "imx519"
+      "imx376"
+      "qcom_camss"
+    ];
 
   # msm-modem-uim-selection from mobile-nixos uses set -e and fails when:
   # - no SIM is inserted (slot detection returns empty)

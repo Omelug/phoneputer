@@ -65,8 +65,8 @@
   # set vendor/driver paths directly so libglvnd finds Mesa.
   systemd.services.phosh.environment = {
     WLR_RENDERER = "gles2";
-    __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
-    LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
+    __EGL_VENDOR_LIBRARY_DIRS = "${config.hardware.graphics.package}/share/glvnd/egl_vendor.d";
+    LIBGL_DRIVERS_PATH = "${config.hardware.graphics.package}/lib/dri";
   };
 
   # Firmware: GPU (a630_zap), WiFi (ath10k WCN3990), modem/DSP, BT NVM.
@@ -119,15 +119,21 @@
   # adreno zap shader probes early (stage-1) — firmware_class.path must be in cmdline
   # so it's set before any driver probes. Points to combined nix store firmware (stage-2+).
   boot.kernelParams = [ "firmware_class.path=${config.hardware.firmware}/lib/firmware" ];
-
   # a630_zap.mbn in stage-1 initrd: adreno probes at t≈2s before nix store mounts.
   # firmware_class.path points to nix store (unavailable in initrd), so put the
   # zap shader directly in the initrd where the kernel's default /lib/firmware lookup works.
   mobile.boot.stage-1.firmware = [
     (pkgs.runCommand "a630-zap-enchilada-initrd" {} ''
       mkdir -p $out/lib/firmware/qcom/sdm845/OnePlus/enchilada
+      mkdir -p $out/lib/firmware/qcom
+
+      # Copy to device-specific path
       cp ${bengalos-firmware}/sdm845/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn \
          $out/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn
+
+      # Also copy to root qcom path where mainline adreno driver searches in stage-1
+      cp ${bengalos-firmware}/sdm845/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn \
+         $out/lib/firmware/qcom/a630_zap.mbn
     '')
   ];
 
@@ -141,23 +147,22 @@
 
   # Flatpak: try apps before committing them to nixpkgs config.
   # Workflow: flatpak install flathub <id> → test → add nixpkgs pkg to phosh.nix → done.
-  services.flatpak.enable = true;
-  xdg.portal.enable = true;
-  xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
-  xdg.icons.enable = true;
-  systemd.services.flatpak-add-flathub = {
-    description = "Add Flathub remote";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "flatpak-add-flathub" ''
-        ${pkgs.flatpak}/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
-      '';
-    };
-  };
+  #services.flatpak.enable = true;
+  #xdg.portal.enable = true;
+  #xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
+  #xdg.icons.enable = true;
+  #systemd.services.flatpak-add-flathub = {
+  #  wantedBy = [ "multi-user.target" ];
+  #  after = [ "network-online.target" ];
+  #  wants = [ "network-online.target" ];
+  #  serviceConfig = {
+  #    Type = "oneshot";
+  #    RemainAfterExit = true;
+  #    ExecStart = pkgs.writeShellScript "flatpak-add-flathub" ''
+  #      ${pkgs.flatpak}/bin/flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+  #    '';
+  #  };
+  #};
 
   fonts.packages = [ pkgs.noto-fonts ];
 

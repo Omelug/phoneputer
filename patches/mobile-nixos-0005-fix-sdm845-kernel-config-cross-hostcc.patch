@@ -1,0 +1,24 @@
+From: phoneputer cross-compilation fix
+Subject: [PATCH] sdm845-mainline: use buildPackages.buildPackages.gcc for HOSTCC
+
+In cross mode (x86_64 → aarch64), buildPackages.gcc resolves to the
+aarch64 cross-compiler wrapper.  That puts aarch64-unknown-linux-gnu-gcc
+in PATH but NOT plain `gcc`.  The kernel Makefile uses HOSTCC = gcc to
+compile host-side tools (fixdep etc.), so the build fails with
+"gcc: command not found".
+
+buildPackages.buildPackages.gcc is the native build-platform compiler
+(x86_64→x86_64 when cross-compiling, aarch64→aarch64 on the phone).
+It puts plain `gcc` in PATH, satisfying HOSTCC.
+
+--- a/devices/families/sdm845-mainline/kernel/default.nix
++++ b/devices/families/sdm845-mainline/kernel/default.nix
+@@ -24,7 +24,7 @@
+
+     nativeBuildInputs = [
+       buildPackages.gnumake
+-      buildPackages.gcc
++      buildPackages.buildPackages.gcc
+       buildPackages.bc
+       buildPackages.bison
+       buildPackages.flex

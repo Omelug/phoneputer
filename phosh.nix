@@ -273,17 +273,6 @@
       "qcom_q6v5_pas"
     ];
 
-    boot.kernelPatches = [
-      {
-        name = "enable-qrtr-config";
-        patch = null;
-        extraConfig = ''
-          CONFIG_QRTR m
-          CONFIG_QCOM_QMI_DEV_ALLOC m
-        '';
-      }
-    ];
-
     # modules.dep missing from kernel build — generate it in /run so modprobe works.
       systemd.services.generate-modules-dep = {
         description = "Generate modules.dep in tmpfs (missing from kernel build)";

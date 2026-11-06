@@ -114,13 +114,13 @@ $(RESULTS):
 ## Build NixOS images #########################################################
 
 build: | $(RESULTS)
-	nix build \
+	nix build --impure \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
 
 build-phosh: | $(RESULTS)
-	nix build \
+	nix build --impure \
 		'.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
@@ -209,7 +209,7 @@ flash-uboot: $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULT
 ## Deploy NixOS config to phone over ADB SSH forward ###########################
 
 deploy: | $(RESULTS)
-	nix build --builders '' \
+	nix build --impure --builders '' \
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM)
 	adb forward tcp:2222 tcp:22
@@ -220,7 +220,7 @@ deploy: | $(RESULTS)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch: | $(RESULTS)
-	nix build --builders '' \
+	nix build --impure --builders '' \
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM)
 	adb forward tcp:2222 tcp:22
@@ -230,7 +230,7 @@ deploy-switch: | $(RESULTS)
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration switch"
 
 deploy-phosh: | $(RESULTS)
-	nix build '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
+	nix build --impure '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_PHOSH)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_PHOSH)) && \
@@ -240,7 +240,7 @@ deploy-phosh: | $(RESULTS)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch-phosh: | $(RESULTS)
-	nix build '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
+	nix build --impure '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_PHOSH)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_PHOSH)) && \
@@ -255,7 +255,7 @@ rebuild-phosh-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" --impure -L'
 
 ## Build detached — safe to disconnect laptop (logs via journald) ##############
 
@@ -263,7 +263,7 @@ rebuild-phosh-detach:
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
 		| adb shell 'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	adb shell 'systemd-run --unit=nixos-rebuild-phosh --working-directory=/root/phoneputer \
-		nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+		nixos-rebuild switch --flake .#phoneputer-phosh --builders "" --impure -L'
 	@echo "Build started. Follow with: make rebuild-phosh-log"
 
 rebuild-phosh-log:
@@ -279,7 +279,7 @@ rebuild-phosh-wifi:
 		--exclude='*.img' --exclude='*.xml' \
 		. root@$(PHONE_IP):/root/phoneputer/
 	ssh -t root@$(PHONE_IP) \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" --impure -L'
 
 ## Update kernel flake pin + config via olddefconfig ###########################
 

@@ -44,7 +44,7 @@
   outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
-      mobile-nixos-patched = nixpkgs.legacyPackages.${system}.applyPatches {
+      mobile-nixos-patched = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
         patches = [
@@ -52,6 +52,7 @@
           ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
           ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
           ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
+          ./patches/mobile-nixos-0005-fix-sdm845-kernel-config-cross-hostcc.patch
         ];
       };
       baseModules = [
@@ -66,13 +67,16 @@
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit mobile-nixos-patched; };
-          modules = baseModules;
+          modules = baseModules ++ [
+            { nixpkgs.buildPlatform = builtins.currentSystem; }
+          ];
         };
 
         phoneputer-phosh = nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor mobile-nixos-patched; };
           modules = baseModules ++ [
+            { nixpkgs.buildPlatform = builtins.currentSystem; }
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix

@@ -51,8 +51,10 @@ in
     mobile-nixos.kernel-builder {
       version = kVersion;
       # ponytail: concat — kconfig takes last occurrence, base config unchanged.
+      #cat ${./kernel/sdm845-bengalos.config} ${./kernel/sdm845-modules-minimal.config} > $out
+      #TODO can I disable some useless modules?
       configfile = pkgs.runCommand "sdm845-minimal-merged.config" {} ''
-        cat ${./kernel/sdm845-bengalos.config} ${./kernel/sdm845-modules-minimal.config} > $out
+        cat ${./kernel/sdm845-bengalos.config} > $out
       '';
       src = sdm845-linux;
       patches = [ ./patches/kernel-0001-bq27xxx-add-0x7411-device-type-for-oneplus6.patch ];

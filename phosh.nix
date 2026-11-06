@@ -42,21 +42,20 @@
     group = "users";
   };
 
-  # phosh module defaults to TTY7 which is not the active VT at boot →
-  # logind session times out waiting to become active. TTY1 is the active VT
-  # at boot so the session is immediately active, no VT switch needed.
-  systemd.services.phosh.serviceConfig.TTYPath = lib.mkForce "/dev/tty1";
-  systemd.services.phosh.serviceConfig.UtmpIdentifier = lib.mkForce "tty1";
-  # PAMName=login has required pam_loginuid (fails: audit_enabled=0) and pam_lastlog
-  # (fails: /var/log/lastlog absent on rootfs overlay). Use phosh PAM service instead:
-  # it's minimal (pam_unix + pam_env) and works. Add startSession for logind registration.
-  systemd.services.phosh.serviceConfig.PAMName = lib.mkForce "phosh";
+    # Přesun Phosh z výchozího TTY7 na TTY1 (telefon nemá fyzické přepínání VT)
+  systemd.services.phosh.serviceConfig = {
+    TTYPath = lib.mkForce "/dev/tty1";
+    UtmpIdentifier = lib.mkForce "tty1";
+    PAMName = lib.mkForce "phosh";
+  };
   security.pam.services.phosh.startSession = true;
-  # Disable getty and autovt on TTY1 — both fight phosh for exclusive TTY1 access
-  systemd.services."getty@tty1".enable = false;
-  systemd.services."autovt@tty1".enable = false;
-  # Prevent logind from auto-spawning any VTs (phone has no physical VT switcher)
-  services.logind.settings.Login = { NAutoVTs = 0; ReserveVT = 0; };
+
+    # Odstavení systémového getty a autovt, aby se netloukly s Phohem na TTY1
+    systemd.services."getty@tty1".enable = false;
+    systemd.services."autovt@tty1".enable = false;
+
+    # Vypnutí automatického vytváření nepotřebných VT v logindu
+    services.logind.settings.Login = { NAutoVTs = 0; ReserveVT = 0; };
 
   # seatd provides /run/seatd.sock — builtin seatd in phoc can't open /dev/tty0 without root.
   services.seatd.enable = true;
@@ -178,7 +177,11 @@
   }];
 
   # PulseAudio for audio (PipeWire audio caused silent output on SDM845).
-  services.pulseaudio.enable = true;
+  hardware.pulseaudio = {
+    enable = true;
+    support32Bit = true; # If running any 32-bit apps
+    package = pkgs.pulseaudio;
+  };
 
   # PipeWire for camera portal only (NixOS module generates broken stubs when PulseAudio coexists).
   # Bypass the module: define socket/service manually (packages added to systemPackages below).
@@ -209,87 +212,43 @@
   };
 
   environment.systemPackages = with pkgs; [
+    ccache
     pipewire wireplumber      # camera portal (PipeWire daemon, no audio shims)
     epiphany                  # browser (adaptive, default)
-    firefox-mobile            # Firefox with mobile-config-firefox (touch UI, proper viewport)
+    #firefox-mobile            # Firefox with mobile-config-firefox (touch UI, proper viewport)
     gnome-console             # terminal
     cameractrls               # camera controls GUI (v4l2 — BengalOS adds this for qcom)
     gnome-clocks              # clocks / alarms / timezones
     gnome-screenshot          # screenshots
     nautilus                  # file manager
-    clapper                   # adaptive video player (GTK4/libadwaita)
-    chatty                    # SMS + Matrix/XMPP messaging
+    #clapper                   # adaptive video player (GTK4/libadwaita)
+    #chatty                    # SMS + Matrix/XMPP messaging
     fractal                   # Matrix client (GTK4/libadwaita, adaptive)
     gnome-contacts            # contacts
     gnome-calendar            # calendar
-    gnome-maps                # maps
-    lollypop                  # music player (adaptive)
+    #gnome-maps                # maps
+    #lollypop                  # music player (adaptive)
     newsflash                 # RSS reader (GTK4/libadwaita, adaptive)
-    gnome-calculator          # calculator
+    #gnome-calculator          # calculator
     snapshot                  # GNOME camera (libcamera pipeline — needs camera modules loaded)
-    megapixels                # mobile camera app (libcamera, manual AF/ISO/shutter)
+    #megapixels                # mobile camera app (libcamera, manual AF/ISO/shutter)
     phosh-mobile-settings     # scale-to-fit toggle for non-adaptive apps + mobile tweaks
     v4l-utils                 # media-ctl for camera pipeline debugging
     htop
     rsync                     # needed by rebuild-phosh-on-phone Makefile target
     sccache                   # Rust compiler cache (use: RUSTC_WRAPPER=sccache)
     d-spy                     # D-Bus inspector
-    sysprof                   # system profiler
+    #sysprof                   # system profiler
     tuba                      # Mastodon/Fediverse client (adaptive)
     baobab                    # disk usage analyzer
     loupe                     # image viewer (GTK4/libadwaita, adaptive)
     gnome-logs                # systemd journal viewer
     papers                    # document viewer (GTK4/libadwaita, adaptive)
-    decoder                   # QR code / barcode scanner + encoder (adaptive)
-    pure-maps                 # mobile-friendly maps + navigation (offline OSM via OSM Scout Server)
+    #decoder                   # QR code / barcode scanner + encoder (adaptive)
+    #pure-maps                 # mobile-friendly maps + navigation (offline OSM via OSM Scout Server)
   ];
 
-  # modules.dep missing from kernel build — generate it in /run so modprobe works.
-  # Kernel dir is read-only in the Nix store; tmpfs /run/modules holds the dep files.
-  systemd.services.generate-modules-dep = {
-    description = "Generate modules.dep in tmpfs (missing from kernel build)";
-    wantedBy = [ "sysinit.target" ];
-    before = [ "sysinit.target" ];
-    unitConfig.DefaultDependencies = false;
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "gen-modules-dep" ''
-        kver=$(uname -r)
-        src=/run/booted-system/kernel-modules/lib/modules/$kver
-        dst=/run/modules/lib/modules/$kver
-        mkdir -p "$dst"
-        ln -sf "$src/kernel" "$dst/kernel"
-        for f in "$src"/modules.*; do cp "$f" "$dst/"; done
-        ${pkgs.kmod}/bin/depmod -b /run/modules "$kver"
-      '';
-    };
-  };
-
-  # Load touchscreen (rmi_i2c) and WiFi (ath10k_snoc) via modprobe with generated dep.
-  # ath10k_snoc pulls in: cfg80211, mac80211, ath, ath10k_core, qrtr, rfkill automatically.
-  # qrtr must be loaded before qrtr-ns.service (started by sdm845-modem quirk).
-  systemd.services.load-phone-modules = {
-    description = "Load touchscreen and WiFi kernel modules";
-    wantedBy = [ "network-pre.target" "phosh.service" ];
-    before = [ "network-pre.target" "phosh.service" ];
-    after = [ "generate-modules-dep.service" ];
-    requires = [ "generate-modules-dep.service" ];
-    unitConfig.DefaultDependencies = false;
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "load-phone-modules" ''
-        mp="${pkgs.kmod}/bin/modprobe --dirname /run/modules"
-        $mp rmi_i2c     || true
-        $mp pmi8998_fg  || true
-        $mp ath10k_snoc || true
-        $mp imx519      || true
-        $mp imx376      || true
-        $mp qcom_camss  || true
-      '';
-    };
-  };
+  boot.kernelModules = [ "rmi_i2c" "pmi8998_fg" "ath10k_snoc" "imx519" "imx376" "qcom_camss" ];
 
   # msm-modem-uim-selection from mobile-nixos uses set -e and fails when:
   # - no SIM is inserted (slot detection returns empty)
@@ -326,9 +285,12 @@
   nix.gc = {
     automatic = true;
     dates = "weekly";
-    options = "--delete-older-than 14d";
+    options = "--delete-older-than 3d";
   };
-  systemd.tmpfiles.rules = [ "d /var/cache/sccache 0770 root nixbld - -" ];
+  systemd.tmpfiles.rules = [
+    "d /var/cache/sccache 0770 root nixbld - -"
+    "d /var/cache/ccache 0770 root nixbld - -"
+  ];
 
   nix.settings.substituters = [
     "https://cache.nixos.org"

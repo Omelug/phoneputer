@@ -14,6 +14,13 @@
   fileSystems."/" = lib.mkForce {
     device = "/dev/disk/by-label/NIXOS_SYSTEM";
     fsType = "btrfs";
+    options = [
+        "subvol=@"
+        "compress-force=zstd:1" # Fast compression (zstd:1 has minimal CPU overhead and speeds up UFS reads)
+        "noatime"              # Essential! Disables access time logging, significantly reducing unnecessary writes
+        "discard=async"        # Asynchronous TRIM for UFS storage (prevents I/O stalls caused by synchronous discard)
+        "space_cache=v2"       # Faster free space management
+    ];
   };
 
   # Add btrfs-progs alongside e2fsprogs in stage-1 for fsck.

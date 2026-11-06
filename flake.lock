@@ -103,11 +103,11 @@
     "sdm845-linux": {
       "flake": false,
       "locked": {
-        "lastModified": 1793182898,
-        "narHash": "sha256-+gXft2DDCG53ZKgyCgdjV+iU5aG5lsqZueRZSbLwncU=",
+        "lastModified": 1793803205,
+        "narHash": "sha256-qmIV6XQH+pa6dFF8NRzi4NxBACHyrl8TAz7ncgYsLns=",
         "ref": "sdm845-next",
-        "rev": "63f0ee25b87a6adb0f30efd6d07827850e1b0f16",
-        "revCount": 1481951,
+        "rev": "5f71fe8ec51e7592c0c90858416eadf855e7c835",
+        "revCount": 1507908,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       },

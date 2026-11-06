@@ -33,6 +33,14 @@
   # NetworkManager for Phosh WiFi settings.
   # Do NOT force wireless.enable = false — NM sets it to mkDefault true to get wpa_supplicant installed.
   networking.networkmanager.enable = true;
+  systemd.services.wpa_supplicant = {
+    serviceConfig = {
+      PrivateDevices = lib.mkForce false;
+      ProtectSystem = lib.mkForce "no";
+    };
+    preStart = lib.mkForce "";
+  };
+  systemd.services.wpa_supplicant.script = lib.mkForce "";
 
   services.xserver.xkb.layout = "us,cz";
 
@@ -182,11 +190,11 @@
   }];
 
   # PulseAudio for audio (PipeWire audio caused silent output on SDM845).
-  hardware.pulseaudio = {
-    enable = true;
-    support32Bit = true; # If running any 32-bit apps
-    package = pkgs.pulseaudio;
-  };
+   services.pulseaudio = {
+      enable = true;
+      support32Bit = true;
+      package = pkgs.pulseaudio;
+    };
 
   # PipeWire for camera portal only (NixOS module generates broken stubs when PulseAudio coexists).
   # Bypass the module: define socket/service manually (packages added to systemPackages below).
@@ -253,17 +261,72 @@
     #pure-maps                 # mobile-friendly maps + navigation (offline OSM via OSM Scout Server)
   ];
 
-    boot.kernelModules = [
+    boot.initrd.kernelModules = [
       "qrtr"
-      "cfg80211"
-      "mac80211"
-      "ath10k_snoc"
-      "rmi_i2c"
-      "pmi8998_fg"
-      "imx519"
-      "imx376"
-      "qcom_camss"
+      "qcom_qmi_dev_alloc"
     ];
+
+    boot.initrd.availableKernelModules = [
+      "qrtr"
+      "qcom_qmi_dev_alloc"
+      "remoteproc"
+      "qcom_q6v5_pas"
+    ];
+
+    boot.kernelPatches = [
+      {
+        name = "enable-qrtr-config";
+        patch = null;
+        extraConfig = ''
+          CONFIG_QRTR m
+          CONFIG_QCOM_QMI_DEV_ALLOC m
+        '';
+      }
+    ];
+
+    # modules.dep missing from kernel build — generate it in /run so modprobe works.
+      systemd.services.generate-modules-dep = {
+        description = "Generate modules.dep in tmpfs (missing from kernel build)";
+        wantedBy = [ "sysinit.target" ];
+        before = [ "sysinit.target" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = pkgs.writeShellScript "gen-modules-dep" ''
+            kver=$(uname -r)
+            src=/run/booted-system/kernel-modules/lib/modules/$kver
+            dst=/run/modules/lib/modules/$kver
+            mkdir -p "$dst"
+            ln -sf "$src/kernel" "$dst/kernel"
+            for f in "$src"/modules.*; do cp "$f" "$dst/"; done
+            ${pkgs.kmod}/bin/depmod -b /run/modules "$kver"
+          '';
+        };
+      };
+
+      # Load essential hardware modules using the generated dep path.
+      systemd.services.load-phone-modules = {
+        description = "Load touchscreen, WiFi and modem modules";
+        wantedBy = [ "network-pre.target" "phosh.service" ];
+        before = [ "network-pre.target" "phosh.service" ];
+        after = [ "generate-modules-dep.service" ];
+        requires = [ "generate-modules-dep.service" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = pkgs.writeShellScript "load-phone-modules" ''
+            mp="${pkgs.kmod}/bin/modprobe --dirname /run/modules"
+            $mp remoteproc        || true
+            $mp rmi_i2c           || true
+            $mp pmi8998_fg        || true
+            $mp cfg80211          || true
+            $mp mac80211          || true
+            $mp ath10k_snoc       || true
+          '';
+        };
+      };
 
   # msm-modem-uim-selection from mobile-nixos uses set -e and fails when:
   # - no SIM is inserted (slot detection returns empty)

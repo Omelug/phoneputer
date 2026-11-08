@@ -14,6 +14,11 @@
       flake = false;
     };
 
+    sdm845-firmware = {
+      url = "git+https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845?rev=3ec855b2247291c79652b319dfe93f7747363c86";
+      flake = false;
+    };
+
     # bengalos-libcamera: removed — add back when restoring camera support (IMX519/IMX376K patches)
     # url = "git+https://salsa.debian.org/BengalOS-team/pkgs/libcamera?ref=packaging/forky";
 
@@ -31,7 +36,7 @@
 
     # sdm845/linux community kernel — pin via: make update-kernel
     sdm845-linux = {
-      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next";
+      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-linus-7.2";
       flake = false;
     };
 
@@ -41,14 +46,13 @@
     };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, rust-overlay, tuxdoctor, agenix, ... }:
+  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
       mobile-nixos-patched = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
         patches = [
-          ./patches/mobile-nixos-0001-enchilada-e2fsck-gpt-fix.patch
           ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
           ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
           ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
@@ -61,12 +65,13 @@
         ./configuration.nix
         ./kernel-ccache.nix
         ./btrfs-rootfs.nix
+        ./firmware.nix
       ];
     in {
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit mobile-nixos-patched; };
+          specialArgs = { inherit mobile-nixos-patched bengalos-firmware sdm845-firmware; };
           modules = baseModules ++ [
             { nixpkgs.buildPlatform.system = builtins.currentSystem; }
           ];
@@ -74,7 +79,7 @@
 
         phoneputer-phosh = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor mobile-nixos-patched; };
+          specialArgs = { inherit sdm845-linux bengalos-firmware sdm845-firmware tuxdoctor mobile-nixos-patched; };
           modules = baseModules ++ [
             { nixpkgs.buildPlatform.system = builtins.currentSystem; }
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }

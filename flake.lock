@@ -76,6 +76,7 @@
         "mobile-nixos": "mobile-nixos",
         "nixpkgs": "nixpkgs",
         "rust-overlay": "rust-overlay",
+        "sdm845-firmware": "sdm845-firmware",
         "sdm845-linux": "sdm845-linux",
         "tuxdoctor": "tuxdoctor"
       }
@@ -100,19 +101,36 @@
         "type": "github"
       }
     },
+    "sdm845-firmware": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1625867800,
+        "narHash": "sha256-7CaXWOpao+vuFA7xknzbLml2hxTlmuzFCEM99aLD2uk=",
+        "ref": "refs/heads/prepackaged-release",
+        "rev": "3ec855b2247291c79652b319dfe93f7747363c86",
+        "revCount": 14,
+        "type": "git",
+        "url": "https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845"
+      },
+      "original": {
+        "rev": "3ec855b2247291c79652b319dfe93f7747363c86",
+        "type": "git",
+        "url": "https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845"
+      }
+    },
     "sdm845-linux": {
       "flake": false,
       "locked": {
-        "lastModified": 1793803205,
-        "narHash": "sha256-qmIV6XQH+pa6dFF8NRzi4NxBACHyrl8TAz7ncgYsLns=",
-        "ref": "sdm845-next",
-        "rev": "5f71fe8ec51e7592c0c90858416eadf855e7c835",
-        "revCount": 1507908,
+        "lastModified": 1788459493,
+        "narHash": "sha256-sxZ6eUxbQs3tBgiSTW6ZhsN8nMq0ts1MfpvNhTKRbkg=",
+        "ref": "sdm845-linus-7.2",
+        "rev": "7542ac8dd80b98a9a5a29989f35b6600cec7456d",
+        "revCount": 1465352,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       },
       "original": {
-        "ref": "sdm845-next",
+        "ref": "sdm845-linus-7.2",
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       }

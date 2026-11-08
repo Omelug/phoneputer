@@ -1,7 +1,7 @@
 # Phosh DE for phoneputer-phosh variant.
 # Requires a normal user — Phosh can't run as root.
 # WiFi: NetworkManager replaces wpa_supplicant; configure eduroam via Phosh settings after boot.
-{ config, lib, pkgs, bengalos-firmware, ... }:
+{ config, lib, pkgs, ... }:
 {
   imports = [
     ./apps/tuxdoctor.nix
@@ -76,74 +76,6 @@
     __EGL_VENDOR_LIBRARY_DIRS = "${config.hardware.graphics.package}/share/glvnd/egl_vendor.d";
     LIBGL_DRIVERS_PATH = "${config.hardware.graphics.package}/lib/dri";
   };
-
-  # Firmware: GPU (a630_zap), WiFi (ath10k WCN3990), modem/DSP, BT NVM.
-  # Source: firmware-oneplus-sdm845 (sdm845-mainline GitLab) — same source as mobile-nixos uses.
-  # Kernel DT requests firmware at qcom/sdm845/OnePlus/enchilada/ — firmware bundle has oneplus6/ path, remap it.
-  # compressFirmware = false: GPU mbn loader expects uncompressed data.
-  hardware.firmware = [
-    ((pkgs.runCommand "enchilada-all-firmware" {
-      sdm845fw = pkgs.fetchFromGitLab {
-        owner = "sdm845-mainline";
-        repo = "firmware-oneplus-sdm845";
-        rev = "3ec855b2247291c79652b319dfe93f7747363c86";
-        sha256 = "sha256-7CaXWOpao+vuFA7xknzbLml2hxTlmuzFCEM99aLD2uk=";
-      };
-    } ''
-      mkdir -p $out/lib/firmware
-
-      # GPU zap shader — BengalOS has enchilada-specific build, keep it
-      cp -r ${bengalos-firmware}/sdm845/firmware/* $out/lib/firmware/
-      chmod -R u+w $out/lib/firmware
-
-      # Base firmware (modem, DSP, WiFi board, BT) from firmware-oneplus-sdm845
-      # Replicate mobile-nixos's oneplus-sdm845-firmware build: flatten postmarketos/ dir
-      cp -r $sdm845fw/lib/firmware/* $out/lib/firmware/
-      chmod -R u+w $out/lib/firmware
-      if [ -d $out/lib/firmware/postmarketos ]; then
-        cp -r $out/lib/firmware/postmarketos/. $out/lib/firmware/
-        rm -rf $out/lib/firmware/postmarketos
-      fi
-
-      # WiFi firmware-5.bin: not in oneplus-sdm845 bundle, comes from linux-firmware
-      mkdir -p $out/lib/firmware/ath10k/WCN3990/hw1.0
-      cp ${pkgs.linux-firmware}/lib/firmware/ath10k/WCN3990/hw1.0/firmware-5.bin \
-        $out/lib/firmware/ath10k/WCN3990/hw1.0/
-
-      # Remap oneplus6/ → OnePlus/enchilada/ (kernel DT firmware-name path for enchilada)
-      if [ -d $out/lib/firmware/qcom/sdm845/oneplus6 ]; then
-        mkdir -p $out/lib/firmware/qcom/sdm845/OnePlus/enchilada
-        cp -rn $out/lib/firmware/qcom/sdm845/oneplus6/. \
-          $out/lib/firmware/qcom/sdm845/OnePlus/enchilada/
-      fi
-      if [ -d $out/lib/firmware/qca/oneplus6 ]; then
-        mkdir -p $out/lib/firmware/qca/OnePlus/enchilada
-        cp -rn $out/lib/firmware/qca/oneplus6/. \
-          $out/lib/firmware/qca/OnePlus/enchilada/
-      fi
-    '') // { compressFirmware = false; })
-  ];
-
-  # adreno zap shader probes early (stage-1) — firmware_class.path must be in cmdline
-  # so it's set before any driver probes. Points to combined nix store firmware (stage-2+).
-  boot.kernelParams = [ "firmware_class.path=${config.hardware.firmware}/lib/firmware" ];
-  # a630_zap.mbn in stage-1 initrd: adreno probes at t≈2s before nix store mounts.
-  # firmware_class.path points to nix store (unavailable in initrd), so put the
-  # zap shader directly in the initrd where the kernel's default /lib/firmware lookup works.
-  mobile.boot.stage-1.firmware = [
-    (pkgs.runCommand "a630-zap-enchilada-initrd" {} ''
-      mkdir -p $out/lib/firmware/qcom/sdm845/OnePlus/enchilada
-      mkdir -p $out/lib/firmware/qcom
-
-      # Copy to device-specific path
-      cp ${bengalos-firmware}/sdm845/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn \
-         $out/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn
-
-      # Also copy to root qcom path where mainline adreno driver searches in stage-1
-      cp ${bengalos-firmware}/sdm845/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn \
-         $out/lib/firmware/qcom/a630_zap.mbn
-    '')
-  ];
 
   hardware.sensor.iio.enable = true;
   hardware.graphics.enable = true;

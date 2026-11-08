@@ -57,7 +57,7 @@ in
         cat ${./kernel/sdm845-bengalos.config} > $out
       '';
       src = sdm845-linux;
-      patches = [ ./patches/kernel-0001-bq27xxx-add-0x7411-device-type-for-oneplus6.patch ];
+      patches = [];
       isModular = true;
       isCompressed = "gz";
       # nixpkgs 2026-10+ removed platform.linux-kernel from stdenv.hostPlatform;

@@ -151,7 +151,7 @@ sz = os.path.getsize('$(NIXOS_BOOT_IMG)'); \
 sectors = (sz + 4095) // 4096; \
 open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''')"
 
-flash-boot: $(NIXOS_BOOT_IMG) $(LOADER)
+flash-boot: udev $(NIXOS_BOOT_IMG) $(LOADER)
 	rm -f $(RAWPROGRAM_BOOT)
 	$(MAKE) $(RAWPROGRAM_BOOT)
 	@echo ">>> Flash NixOS boot.img to boot_a — in a second terminal run: adb reboot edl"
@@ -165,7 +165,7 @@ $(RESULTS)/uboot.img: | $(RESULTS)
 $(RESULTS)/rawprogram_uboot.xml: rawprogram_uboot.xml | $(RESULTS)
 	cp rawprogram_uboot.xml $@
 
-flash-uboot: $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULTS)/rawprogram_uboot.xml
+flash-uboot: udev $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULTS)/rawprogram_uboot.xml
 	@echo ">>> Flash U-Boot to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
 
@@ -174,8 +174,8 @@ flash-uboot: $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULT
 update-kernel:
 	nix flake update sdm845-linux
 	$(MAKE) update-kernel-config
-	@echo "sdm845-linux updated. Run 'make build-phosh' or rebuild on phone to apply."
-	@printf '\033[31mKernel changed → boot.img in boot_a is STALE after rebuild. Run: make flash-boot (EDL required)\033[0m\n'
+	@printf '\033[33msdm845-linux updated. Next: make build → make flash-boot → reboot\033[0m\n'
+	@printf '\033[31mKernel update ALWAYS requires make flash-boot (EDL) — nixos-rebuild alone cannot update boot_a.\033[0m\n'
 
 update-kernel-config:
 	@KSRC=$$(nix eval --raw --impure --expr \

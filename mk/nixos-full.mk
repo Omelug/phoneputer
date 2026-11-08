@@ -36,8 +36,8 @@ rebuild-phosh-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-phosh --builders "" --impure -L'
-	@printf '\033[31mIf kernel changed: boot.img in boot_a is STALE. Run: make flash-boot (EDL required)\033[0m\n'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-phosh --builders "" --impure -L'
+	@printf '\033[33mRun: adb shell reboot   (then make flash-boot if kernel changed)\033[0m\n'
 
 rebuild-phosh-detach:
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \

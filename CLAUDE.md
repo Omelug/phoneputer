@@ -172,6 +172,7 @@ Při prvním použití nového Makefile: `make init-results` přesune existujíc
 |-------|-----|--------|
 | mobile-nixos | https://github.com/mobile-nixos/mobile-nixos | NixOS Mobile základ |
 | mobile-nixos fork (4G) | https://github.com/mwlaboratories/mobile-nixos/tree/sdm845-bleeding-edge | kernel 6.19+, 4G, front kamera |
+| mobile-nixos-next | https://github.com/phodina/mobile-nixos-next | rewrite mobile-nixos, enchilada podporována, sdm845-mainline family, ext4 default (BTRFS bez subvol @) |
 | sdm845/linux kernel | https://codeberg.org/sdm845/linux | vlastní kernel |
 | BengalOS recipes | https://salsa.debian.org/BengalOS-team/bengalos-recipes | Phosh/Debian inspirace |
 | Video tutoriál | https://youtu.be/yxfDNqZ9WTM | původní postup flashování |

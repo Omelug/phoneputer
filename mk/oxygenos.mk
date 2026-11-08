@@ -48,7 +48,7 @@ $(OXYOS_ZIP):
 
 $(OPS_FILE): $(OXYOS_ZIP)
 	mkdir -p $(OPS_DIR)
-	unzip -j $(OXYOS_ZIP) "enchilada_22_J.50_210121/enchilada_22_J.50_210121.ops" \
+	unzip -j -n $(OXYOS_ZIP) "enchilada_22_J.50_210121/enchilada_22_J.50_210121.ops" \
 		-d $(OPS_DIR)/
 
 $(DECRYPTED)/settings.xml: $(OPS_FILE) $(VENV)/.setup-done
@@ -69,13 +69,12 @@ $(VBMETA_OFF): | $(DECRYPTED)
 
 vbmeta: $(VBMETA_OFF)
 
-loader: $(VENV)/.setup-done
-	cp $(LOADER_SRC) $(LOADER)
+$(LOADER): $(DECRYPTED)/settings.xml
+	cp $(LOADER_SRC) $@
 
-$(LOADER): $(VENV)/.setup-done
-	$(MAKE) loader
+loader: $(LOADER)
 
-edl-restore: $(LOADER)
+edl-restore: udev $(LOADER)
 	@echo ">>> Running qdl — in a second terminal run: adb reboot edl"
 	nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) \
 		$(DECRYPTED)/rawprogram4.xml \

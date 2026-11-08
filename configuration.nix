@@ -86,9 +86,18 @@
     };
   };
   networking.modemmanager.enable = true;
+  boot.kernelModules = [ "qrtr" "qrtr_smd" ];
 
-  swapDevices = [ { device = "/swapfile"; size = 4096; } ];
-  systemd.services."mkswap-swapfile".path = [ pkgs.btrfs-progs ];
+  swapDevices = [ { device = "/swapfile"; } ];
+  systemd.services."mkswap-swapfile" = {
+    path = [ pkgs.btrfs-progs ];
+    # ponytail: btrfs swapfile needs nocow; btrfs mkswapfile handles chattr+C+alloc+mkswap in one shot
+    script = lib.mkForce ''
+      if [[ ! -e /swapfile ]]; then
+        btrfs filesystem mkswapfile --size 4g /swapfile
+      fi
+    '';
+  };
 
   services.avahi.enable = false;
   services.nscd.enable = false;

@@ -281,12 +281,12 @@ adb shell 'mkdir -p /var/empty && chmod 0711 /var/empty && systemctl reset-faile
 adb shell 'echo "root:nixtheplanet" | chpasswd'
 ```
 
-**Trvalé řešení — aktualizovat agenix-rules.nix s novým host klíčem:**
+**Trvalé řešení — aktualizovat secrets.nix s novým host klíčem:**
 ```bash
 # Zjisti nový host key:
 adb shell 'cat /etc/ssh/ssh_host_ed25519_key.pub'
 
-# Aktualizuj secrets/agenix-rules.nix → pole phone = "..."
+# Aktualizuj secrets → pole phone = "..."
 # Pak re-encrypt:
 cd /home/nixos/CLionProjects/phoneputer
 nix run nixpkgs#agenix -- -r -i ~/.ssh/id_ed25519

@@ -131,5 +131,30 @@
     SUBSYSTEM=="usb", ATTRS{idVendor}=="05c6", ATTRS{idProduct}=="9008", MODE="0666"
   '';
 
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  age.secrets.tailscale-authkey.file = ./secrets/tailscale-authkey.age;
+
+  services.tailscale = {
+    enable = true;
+    authKeyFile = config.age.secrets.tailscale-authkey.path;
+    extraUpFlags = [ "--login-server=https://145.239.92.227:8042" "--accept-dns=false" ];
+  };
+
+  systemd.services.tailscaled = {
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment.TS_NO_TPM = "1";
+  };
+
+  systemd.services.tailscaled-autoconnect = {
+    after = [ "tailscaled.service" ];
+    requires = [ "tailscaled.service" ];
+    serviceConfig = {
+      ExecStartPre = "${pkgs.bash}/bin/bash -c 'for i in $(seq 1 30); do test -S /run/tailscale/tailscaled.sock && break; sleep 1; done'";
+      ExecCondition = "${pkgs.bash}/bin/bash -c '! ${pkgs.tailscale}/bin/tailscale status 2>/dev/null | grep -q \"^100\\\\.\"'";
+    };
+  };
+
   system.stateVersion = "25.11";
 }

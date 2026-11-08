@@ -348,6 +348,7 @@
   # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)
   programs.ccache.enable = true;
   nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
   nix.gc = {
     automatic = true;

@@ -8,4 +8,5 @@ in {
   "root-password.age".publicKeys = all;
   "nixos-password.age".publicKeys = all;
   "wifi-eduroam.age".publicKeys = all;
+  "tailscale-authkey.age".publicKeys = all;
 }

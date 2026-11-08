@@ -68,7 +68,7 @@
           inherit system;
           specialArgs = { inherit mobile-nixos-patched; };
           modules = baseModules ++ [
-            { nixpkgs.buildPlatform = builtins.currentSystem; }
+            { nixpkgs.buildPlatform.system = builtins.currentSystem; }
           ];
         };
 
@@ -76,7 +76,7 @@
           inherit system;
           specialArgs = { inherit sdm845-linux bengalos-firmware tuxdoctor mobile-nixos-patched; };
           modules = baseModules ++ [
-            { nixpkgs.buildPlatform = builtins.currentSystem; }
+            { nixpkgs.buildPlatform.system = builtins.currentSystem; }
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix

@@ -146,7 +146,7 @@ Restores LUN 4 (ABL, boot, vbmeta partitions) from the decrypted OxygenOS OPS.
 - **qdl 4 GB limit**: qdl v2.6 has a uint32 overflow for files >4 GB. system.img must
   stay under 4 GB — that's why configuration.nix is minimal (no desktop environment yet).
 - **U-Boot binary**: `external/binaries/u-boot-oneplus-enchilada.img`
-  Source: [tauchgang project](https://gitlab.postmarketos.org/tauchgang/u-boot/-/jobs/1616175)
+  Source: [tauchgang project](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175)
   Provides: fastboot, extlinux distro boot, EFI/UEFI.
 - **Why not fastboot for initial flash**: USB doesn't enumerate in ABL bootloader mode
   on this device. U-Boot fixes this — after the initial EDL flash, fastboot works.

@@ -1,6 +1,6 @@
 ## NixOS Phosh variant (phoneputer-phosh): full mobile desktop.
 
-.PHONY: build-phosh deploy-phosh deploy-switch-phosh \
+.PHONY: build-phosh build-phosh-boot deploy-phosh deploy-switch-phosh \
         rebuild-phosh-on-phone rebuild-phosh-detach rebuild-phosh-log rebuild-phosh-wifi
 
 build-phosh: | $(RESULTS)
@@ -8,6 +8,13 @@ build-phosh: | $(RESULTS)
 		'.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
+
+build-phosh-boot: | $(RESULTS)
+	nix build --impure \
+		'.#nixosConfigurations.phoneputer-phosh.config.mobile.outputs.android.android-bootimg' \
+		--out-link $(RESULTS)/result-boot-phosh \
+		-L
+	ln -sf $(CURDIR)/$(RESULTS)/result-boot-phosh $(NIXOS_BOOT_IMG)
 
 deploy-phosh: | $(RESULTS)
 	nix build --impure '.#nixosConfigurations.phoneputer-phosh.config.system.build.toplevel' \

@@ -31,16 +31,7 @@
   };
 
   # NetworkManager for Phosh WiFi settings.
-  # Do NOT force wireless.enable = false — NM sets it to mkDefault true to get wpa_supplicant installed.
   networking.networkmanager.enable = true;
-  systemd.services.wpa_supplicant = {
-    serviceConfig = {
-      PrivateDevices = lib.mkForce false;
-      ProtectSystem = lib.mkForce "no";
-    };
-    preStart = lib.mkForce "";
-  };
-  systemd.services.wpa_supplicant.script = lib.mkForce "";
 
   services.xserver.xkb.layout = "us,cz";
 
@@ -169,6 +160,7 @@
     #clapper                   # adaptive video player (GTK4/libadwaita)
     #chatty                    # SMS + Matrix/XMPP messaging
     fractal                   # Matrix client (GTK4/libadwaita, adaptive)
+    flare-signal              # Signal client (GTK4/libadwaita, adaptive)
     gnome-contacts            # contacts
     gnome-calendar            # calendar
     #gnome-maps                # maps
@@ -249,10 +241,8 @@
         };
       };
 
-  # msm-modem-uim-selection from mobile-nixos uses set -e and fails when:
-  # - no SIM is inserted (slot detection returns empty)
-  # - modem QMI isn't ready yet
-  # Patch: exit 0 gracefully when no slot found instead of passing empty slot= to qmicli.
+  # msm-modem-uim-selection from mobile-nixos uses set -e and fails when no SIM is present.
+  # Patch: exit 0 gracefully when card-status fails or no slot found.
   systemd.services.msm-modem-uim-selection.serviceConfig.ExecStart = lib.mkForce (
     pkgs.writeShellScript "msm-modem-uim-selection-start" ''
       QMICLI_MODEM="qmicli --silent -pd qrtr://0"

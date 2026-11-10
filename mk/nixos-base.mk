@@ -20,7 +20,7 @@ SPLIT_AT       := 500000
 USB_IFACE ?= $(shell ip -br link show up | awk '/^(usb|enp[^ ]*u)/{print $$1; exit}')
 
 .PHONY: ssh usb-internet udev monitor symlinks init-results \
-        flash-system flash-system-send flash-boot flash-uboot \
+        flash-system flash-system-send flash-boot flash-uboot build-uboot \
         update-kernel update-kernel-config
 
 $(RESULTS):
@@ -157,16 +157,27 @@ flash-boot: udev $(NIXOS_BOOT_IMG) $(LOADER)
 	@echo ">>> Flash NixOS boot.img to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_boot.xml
 
+## Build U-Boot from source #####################################################
+
+UBOOT_BIN := $(RESULTS)/u-boot-enchilada.bin
+
+build-uboot: $(UBOOT_BIN)
+
+$(UBOOT_BIN): | $(RESULTS)
+	nix build --impure '.#uboot-enchilada' --out-link $(RESULTS)/result-uboot
+	cp -L $(RESULTS)/result-uboot/spl/u-boot-spl.bin $@
+
 ## Flash U-Boot #################################################################
 
-$(RESULTS)/uboot.img: | $(RESULTS)
-	ln -sf $(CURDIR)/$(UBOOT_IMG) $@
+$(RESULTS)/rawprogram_uboot.xml: $(UBOOT_BIN) $(VBMETA_OFF) $(DTBO_EMPTY)
+	python3 -c "\
+import os; \
+sz = os.path.getsize('$(UBOOT_BIN)'); \
+sectors = (sz + 4095) // 4096; \
+open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"u-boot-enchilada.bin\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''');"
 
-$(RESULTS)/rawprogram_uboot.xml: rawprogram_uboot.xml | $(RESULTS)
-	cp rawprogram_uboot.xml $@
-
-flash-uboot: udev $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(RESULTS)/rawprogram_uboot.xml
-	@echo ">>> Flash U-Boot to boot_a — in a second terminal run: adb reboot edl"
+flash-uboot: udev $(LOADER) $(RESULTS)/rawprogram_uboot.xml
+	@echo ">>> Flash U-Boot (built from source) to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
 
 ## Kernel update ################################################################
@@ -174,7 +185,7 @@ flash-uboot: udev $(VBMETA_OFF) $(DTBO_EMPTY) $(LOADER) $(RESULTS)/uboot.img $(R
 update-kernel:
 	nix flake update sdm845-linux
 	$(MAKE) update-kernel-config
-	@printf '\033[33msdm845-linux updated. Next: make build → make flash-boot → reboot\033[0m\n'
+	@printf '\033[33msdm845-linux updated. Next: make build-phosh-boot → make flash-boot → reboot\033[0m\n'
 	@printf '\033[31mKernel update ALWAYS requires make flash-boot (EDL) — nixos-rebuild alone cannot update boot_a.\033[0m\n'
 
 update-kernel-config:

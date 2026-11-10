@@ -24,7 +24,7 @@ deploy: | $(RESULTS)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch: | $(RESULTS)
-	nix build --impure --builders '' \
+	nix build --impure \
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM)
 	adb forward tcp:2222 tcp:22

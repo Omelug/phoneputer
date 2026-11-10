@@ -10,7 +10,7 @@ let
   mkCcacheWrapper = name: wrapped: pkgs.writeShellScript name ''
     export CCACHE_DIR=/var/cache/ccache
     export CCACHE_UMASK=007
-    exec ${pkgs.ccache}/bin/ccache ${wrapped} "$@"
+    exec ${pkgs.buildPackages.ccache}/bin/ccache ${wrapped} "$@"
   '';
   ccacheCC     = mkCcacheWrapper "cc"     "${pkgs.stdenv.cc}/bin/${pkgs.stdenv.cc.targetPrefix}cc";
   ccacheHostCC = mkCcacheWrapper "hostcc" "${pkgs.buildPackages.stdenv.cc}/bin/${pkgs.buildPackages.stdenv.cc.targetPrefix}cc";

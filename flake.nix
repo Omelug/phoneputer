@@ -10,12 +10,12 @@
     };
 
     bengalos-firmware = {
-      url = "git+https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware";
+      url = "git+https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware?shallow=1";
       flake = false;
     };
 
     sdm845-firmware = {
-      url = "git+https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845?rev=3ec855b2247291c79652b319dfe93f7747363c86";
+      url = "git+https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845?rev=3ec855b2247291c79652b319dfe93f7747363c86&shallow=1";
       flake = false;
     };
 
@@ -36,7 +36,12 @@
 
     # sdm845/linux community kernel — pin via: make update-kernel
     sdm845-linux = {
-      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-linus-7.2";
+      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next&shallow=1";
+      flake = false;
+    };
+
+    u-boot = {
+      url = "git+https://git.u-boot-project.org/u-boot/u-boot.git?shallow=1";
       flake = false;
     };
 
@@ -46,9 +51,11 @@
     };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
+  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, u-boot, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
+      buildSystem = builtins.currentSystem;
+      pkgs = nixpkgs.legacyPackages.${buildSystem};
       mobile-nixos-patched = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
         name = "mobile-nixos-patched";
         src = mobile-nixos;
@@ -68,6 +75,9 @@
         ./firmware.nix
       ];
     in {
+      packages.${buildSystem}.uboot-enchilada =
+        import ./uboot-enchilada.nix { inherit pkgs u-boot; };
+
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;

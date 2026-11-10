@@ -27,11 +27,12 @@
         "narHash": "sha256-b5P5YuyonjpZ1FnLG1Sn3/AHwChsJzRXlJteN8JFTiM=",
         "ref": "refs/heads/main",
         "rev": "b923976a5a60bae1d7e503b441f5d59018826c6b",
-        "revCount": 28,
+        "shallow": true,
         "type": "git",
         "url": "https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware"
       },
       "original": {
+        "shallow": true,
         "type": "git",
         "url": "https://salsa.debian.org/BengalOS-team/pkgs/bengalos-firmware"
       }
@@ -55,11 +56,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1793341285,
-        "narHash": "sha256-Y1CiZ4SoBUjLQyQM/pY+rS2dXD3CHLPstF0lmOc73D4=",
+        "lastModified": 1794042290,
+        "narHash": "sha256-ziZn2PvCJE5JEEpqTdxXwJpPB+L3YqoCpTAMCzyaP3U=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1c89083e451e891152365b799595cf7790a43325",
+        "rev": "f4a03c008967841f2a0b3cb7c436fc6fc31671f6",
         "type": "github"
       },
       "original": {
@@ -78,7 +79,8 @@
         "rust-overlay": "rust-overlay",
         "sdm845-firmware": "sdm845-firmware",
         "sdm845-linux": "sdm845-linux",
-        "tuxdoctor": "tuxdoctor"
+        "tuxdoctor": "tuxdoctor",
+        "u-boot": "u-boot"
       }
     },
     "rust-overlay": {
@@ -88,11 +90,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793434469,
-        "narHash": "sha256-+sgVNI2c67di+XIeMaz5KSei4T65kX68s5Nl0E5Gzbc=",
+        "lastModified": 1794303164,
+        "narHash": "sha256-UZMtOt43/HRVssXPSuPv8t11Toq9+CjyWUfYQ3tqGVE=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "6ecf534a7c16e7c969f26838fdd8c93597ae93f3",
+        "rev": "89750a2ef1c6a44db9f4251b16c23deffdcfddff",
         "type": "github"
       },
       "original": {
@@ -108,12 +110,13 @@
         "narHash": "sha256-7CaXWOpao+vuFA7xknzbLml2hxTlmuzFCEM99aLD2uk=",
         "ref": "refs/heads/prepackaged-release",
         "rev": "3ec855b2247291c79652b319dfe93f7747363c86",
-        "revCount": 14,
+        "shallow": true,
         "type": "git",
         "url": "https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845"
       },
       "original": {
         "rev": "3ec855b2247291c79652b319dfe93f7747363c86",
+        "shallow": true,
         "type": "git",
         "url": "https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845"
       }
@@ -121,16 +124,17 @@
     "sdm845-linux": {
       "flake": false,
       "locked": {
-        "lastModified": 1788459493,
-        "narHash": "sha256-sxZ6eUxbQs3tBgiSTW6ZhsN8nMq0ts1MfpvNhTKRbkg=",
-        "ref": "sdm845-linus-7.2",
-        "rev": "7542ac8dd80b98a9a5a29989f35b6600cec7456d",
-        "revCount": 1465352,
+        "lastModified": 1793803205,
+        "narHash": "sha256-qmIV6XQH+pa6dFF8NRzi4NxBACHyrl8TAz7ncgYsLns=",
+        "ref": "sdm845-next",
+        "rev": "5f71fe8ec51e7592c0c90858416eadf855e7c835",
+        "shallow": true,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       },
       "original": {
-        "ref": "sdm845-linus-7.2",
+        "ref": "sdm845-next",
+        "shallow": true,
         "type": "git",
         "url": "https://codeberg.org/sdm845/linux"
       }
@@ -150,6 +154,23 @@
         "ref": "meson",
         "repo": "tuxdoctor",
         "type": "gitlab"
+      }
+    },
+    "u-boot": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794261156,
+        "narHash": "sha256-/R5hCf3fmmc83ICMzJGfoC4UB5O3kKhcHYMhKOWTOcQ=",
+        "ref": "refs/heads/main",
+        "rev": "ecdcf9e365df6249a57cd8cc946e7026804ff4ae",
+        "shallow": true,
+        "type": "git",
+        "url": "https://git.u-boot-project.org/u-boot/u-boot.git"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://git.u-boot-project.org/u-boot/u-boot.git"
       }
     }
   },

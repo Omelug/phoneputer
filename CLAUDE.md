@@ -129,6 +129,8 @@ Udržovat v `.claude/repos/` (shallow clones pro referenci):
 | `bengalos-recipes` | Zdroje tabulka: BengalOS recipes (referenční, není ve flake) |
 | `linux-sdm845` | flake input `sdm845-linux` (codeberg sdm845/linux) |
 | `mwlaboratories-phoneputer` | Zdroje tabulka: phoneputer 4G větev (referenční, není ve flake) |
+| `tauchgang-u-boot` | U-Boot pro SDM845/enchilada — https://gitlab.nura.eco/tauchgang/u-boot |
+| `u-boot-upstream` | Upstream U-Boot — https://git.u-boot-project.org/u-boot/u-boot |
 
 **Pozor**: sdm845/linux je 3.1 GB i se shallow clone – neklonovat lokálně, jen browsovat online.
 
@@ -258,7 +260,7 @@ adb reboot edl      # Terminál 2
 ## U-Boot — klíčové detaily
 
 Soubor: `external/binaries/u-boot-oneplus-enchilada.img`  
-Zdroj: https://gitlab.postmarketos.org/tauchgang/u-boot/-/jobs/1616175  
+Zdroj: https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175  
 Obsahuje: fastboot, extlinux distro boot, EFI/UEFI.
 
 **Jak funguje:** ABL loaduje U-Boot z `boot_a`. U-Boot scanuje UFS pro `/boot/extlinux/extlinux.conf`

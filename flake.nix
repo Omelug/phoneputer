@@ -76,7 +76,7 @@
       ];
     in {
       packages.${buildSystem}.uboot-enchilada =
-        import ./uboot-enchilada.nix { inherit pkgs u-boot; };
+        import ./uboot-enchilada.nix { inherit pkgs u-boot; lib = nixpkgs.lib; };
 
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {

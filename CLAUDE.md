@@ -16,7 +16,7 @@ Pracovní poznámky pro Claude. Kód a komentáře vždy anglicky, tento soubor 
 
 NixOS Mobile na **OnePlus 6 (enchilada, SDM845)**. Cíl: mutable NixOS s Phosh, vlastní kernel ze sdm845/linux, vše fixované na konkrétní verze, snadný rollback.
 
-Aktuální stav větve `znova_a_lepe`: **NixOS bootuje přes Android boot.img** (kernel přímo v boot_a, ne U-Boot — U-Boot opuštěn kvůli UFS multi-LUN bug). Boot chain: ABL → kernel+initrd (boot_a) → stage-1 → systemd. Veškeré budoucí aktualizace přes `make deploy` nebo `make rebuild-phosh-on-phone`. Phosh konfig a sdm845-next kernel přidán jako `phoneputer-phosh` varianta v flake.
+Aktuální stav větve `znova_a_lepe`: NixOS bootuje, U-Boot (mainline, non-SPL) se buduje z flake inputu přes `make build-uboot` / `make flash-uboot`. Boot chain (cíl): ABL → U-Boot (boot_a, Android boot.img) → extlinux scan → kernel+initrd → stage-1 → systemd. Phosh konfig a sdm845-next kernel jako `phoneputer-phosh` varianta.
 
 ---
 
@@ -129,8 +129,7 @@ Udržovat v `.claude/repos/` (shallow clones pro referenci):
 | `bengalos-recipes` | Zdroje tabulka: BengalOS recipes (referenční, není ve flake) |
 | `linux-sdm845` | flake input `sdm845-linux` (codeberg sdm845/linux) |
 | `mwlaboratories-phoneputer` | Zdroje tabulka: phoneputer 4G větev (referenční, není ve flake) |
-| `tauchgang-u-boot` | U-Boot pro SDM845/enchilada — https://gitlab.nura.eco/tauchgang/u-boot |
-| `u-boot-upstream` | Upstream U-Boot — https://git.u-boot-project.org/u-boot/u-boot |
+| `tauchgang-u-boot` | Referenční repo (mainline U-Boot fork) — použit pro qcom_defconfig jako základ |
 
 **Pozor**: sdm845/linux je 3.1 GB i se shallow clone – neklonovat lokálně, jen browsovat online.
 
@@ -199,7 +198,7 @@ Tutoriál je v `doc/flash.md` – popisuje jen aktuální fungující stav (EDL 
 
 **Loader**: `fhprg_op6t.bin` – `prog_firehose_ddr.elf` nefunguje (Validate image failed 1:2)  
 **Nástroj**: `nix run nixpkgs#qdl` (vždy s `-d` pro debug) – ne bkerler/edl (problémy s libusb)  
-**EDL trigger**: `adb reboot edl` spustit hned PO spuštění qdl (ne hardwarová tlačítka)
+**EDL trigger**: `adb reboot edl` spustit hned PO spuštění qdl — nebo hardware: Vol Down + Vol Up + Power (držet) → displej zhasne → `lsusb | grep 9008`
 
 ```bash
 make udev    # udev pravidlo (nutné po každém rebootu laptopu)
@@ -259,17 +258,21 @@ adb reboot edl      # Terminál 2
 
 ## U-Boot — klíčové detaily
 
-Soubor: `external/binaries/u-boot-oneplus-enchilada.img`  
-Zdroj: https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175  
-Obsahuje: fastboot, extlinux distro boot, EFI/UEFI.
+Buildí se z mainline upstream U-Boot (`git.u-boot-project.org`) přes `make build-uboot` → `make flash-uboot`.
+Výstup: `results/u-boot-enchilada.img` (Android boot.img obalující U-Boot binary).
 
-**Jak funguje:** ABL loaduje U-Boot z `boot_a`. U-Boot scanuje UFS pro `/boot/extlinux/extlinux.conf`
-na userdata a bootuje kernel+initrd z Nix store.
+**Jak funguje:** ABL loaduje U-Boot z `boot_a` jako Android boot.img (stejný formát jako kernel).
+U-Boot startuje s `CONFIG_SKIP_LOWLEVEL_INIT=y` — DRAM je již inicializován ABL.
+U-Boot skenuje UFS pro `/boot/extlinux/extlinux.conf` (`bootflow scan -b`) a bootuje NixOS.
+
+**Defconfig:** `u-boot-enchilada/configs/qcom_sdm845_enchilada_defconfig` — založen na upstream `qcom_defconfig`.
+**Env:** `u-boot-enchilada/board/qualcomm/enchilada.env` — `bootcmd=bootflow scan -b` (extlinux).
+**DTS overlay:** `u-boot-enchilada/arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi`
 
 **Proč U-Boot místo přímého kernelu v boot_a:**
 - Po jednom EDL flashnutí U-Boot → všechny budoucí aktualizace jen přes SSH
 - ABL při Android boot.img path (kernel přímo v boot_a) **zapisuje GPT header do LBA 1 userdata** → poškozuje ext4 GDT blok 1. S U-Boot v boot_a ABL userdata vůbec nesahá.
-- Fastboot přes USB funguje (v Android ABL bootloader mode USB vůbec neenumeruje)
+- Fastboot přes USB funguje
 
 **Nutné v configuration.nix** (mobile-nixos to defaultně zakazuje):
 ```nix
@@ -287,6 +290,7 @@ boot.loader.generic-extlinux-compatible.enable = lib.mkForce true;
 
 - **qdl v2.6 uint32 overflow**: soubory > 4 GB se flashují špatně – zapíše se jen `file_size mod 2^32` bytů. system.img musí být < 4 GB. Proto je configuration.nix minimální (bez DE). GNOME build byl 4.25 GB → zapsal se jen 269 MB.
 - **qdl v2.6 display bug**: soubory 2–4 GB zobrazují záporný byte count (`printf("%d", size_t)` — signed int32 overflow při 3.2 GB = -1097678848). Write je 64-bit clean, data jsou správně zapsaná. Ignorovat, pokud qdl hlásí `flashed ... successfully`.
+- **fastboot nefunguje** (dlouhodobá limitace): `fastboot devices` nikdy nenajde zařízení. EDL (qdl) je jediná fungující cesta pro flash. Pro EDL trigger bez ADB: hardwarový combo Vol Down + Vol Up + Power (viz níže).
 
 
 

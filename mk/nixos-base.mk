@@ -163,6 +163,10 @@ UBOOT_BIN := $(RESULTS)/u-boot-enchilada.img
 
 build-uboot: $(UBOOT_BIN)
 
+rebuild-uboot:
+	rm -f $(UBOOT_BIN)
+	$(MAKE) build-uboot
+
 $(UBOOT_BIN): | $(RESULTS)
 	nix build --impure '.#uboot-enchilada' --out-link $(RESULTS)/result-uboot
 	cp -L $(RESULTS)/result-uboot/u-boot-enchilada.img $@

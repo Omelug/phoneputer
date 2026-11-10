@@ -161,11 +161,17 @@
     #chatty                    # SMS + Matrix/XMPP messaging
     fractal                   # Matrix client (GTK4/libadwaita, adaptive)
     flare-signal              # Signal client (GTK4/libadwaita, adaptive)
+    dissent                   # Discord client (GTK4/libadwaita, adaptive, formerly gtkcord4)
     gnome-contacts            # contacts
     gnome-calendar            # calendar
-    #gnome-maps                # maps
-    #lollypop                  # music player (adaptive)
-    newsflash                 # RSS reader (GTK4/libadwaita, adaptive)
+    gnome-online-accounts     # Nextcloud/CalDAV/WebDAV account integration (Calendar, Nautilus)
+    nextcloud-client          # Nextcloud file sync + notes (notes synced as .md files in ~/Nextcloud)
+    #gnome-maps                # maps (online only)
+    supersonic                 # Navidrome/Subsonic client (lightweight, Go/Fyne)
+    #lollypop                  # music player (local library, adaptive)
+    #newsflash                 # RSS reader (GTK4/libadwaita, adaptive) — build fails on aarch64 (Cargo)
+    liferea                   # RSS reader, FreshRSS via GReader API (GTK3)
+    geary                     # email client (GTK4/libadwaita, adaptive)
     #gnome-calculator          # calculator
     snapshot                  # GNOME camera (libcamera pipeline — needs camera modules loaded)
     #megapixels                # mobile camera app (libcamera, manual AF/ISO/shutter)

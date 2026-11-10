@@ -42,7 +42,7 @@ let
 
   # SDM845 Android boot.img parameters (from mobile-nixos sdm845-mainline family)
   bootimgArgs = lib.concatStringsSep " " [
-    "--kernel u-boot-dtb.bin"
+    "--kernel u-boot-dtb.bin.gz"
     "--cmdline \"\""
     "--base 0x00000000"
     "--kernel_offset 0x00008000"
@@ -64,18 +64,21 @@ in crossPkgs.stdenv.mkDerivation {
   ];
 
   postPatch = ''
-    cp ${./u-boot-enchilada/arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi} \
-       arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi
-    cp ${./u-boot-enchilada/configs/qcom_sdm845_enchilada_defconfig} \
-       configs/qcom_sdm845_enchilada_defconfig
-    mkdir -p board/qualcomm
-    cp ${./u-boot-enchilada/board/qualcomm/enchilada.env} \
-       board/qualcomm/enchilada.env
+    # Apply Tauchgang's phone and SDM845 config fragments (matches their CI phone builds)
+    cat board/qualcomm/qcom-phone.config >> configs/qcom_defconfig
+    cat board/qualcomm/debug-sdm845.config >> configs/qcom_defconfig
+    # Enchilada-specific overrides (sed replaces all occurrences from both fragments)
+    sed -i \
+      -e 's|CONFIG_DEFAULT_DEVICE_TREE=.*|CONFIG_DEFAULT_DEVICE_TREE="qcom/sdm845-oneplus-enchilada"|' \
+      -e 's|CONFIG_ENV_DEFAULT_ENV_TEXT_FILE=.*|CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="board/qualcomm/enchilada.env"|' \
+      configs/qcom_defconfig
+    echo "CONFIG_FS_BTRFS=y" >> configs/qcom_defconfig
+    cp ${./u-boot-enchilada/board/qualcomm/enchilada.env} board/qualcomm/enchilada.env
     patchShebangs scripts/
   '';
 
   configurePhase = ''
-    make qcom_sdm845_enchilada_defconfig \
+    make qcom_defconfig \
       CROSS_COMPILE=${cross} HOSTCC=${hostCC} HOSTCXX=${hostCXX} \
       "HOSTCFLAGS=${hostCF}" "HOSTLDFLAGS=${hostLF}"
   '';
@@ -88,6 +91,7 @@ in crossPkgs.stdenv.mkDerivation {
 
   installPhase = ''
     mkdir -p $out
+    gzip -9 -c u-boot-dtb.bin > u-boot-dtb.bin.gz
     mkbootimg ${bootimgArgs} -o $out/u-boot-enchilada.img
   '';
 

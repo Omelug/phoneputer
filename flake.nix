@@ -41,7 +41,7 @@
     };
 
     u-boot = {
-      url = "git+https://git.u-boot-project.org/u-boot/u-boot.git?shallow=1";
+      url = "git+https://gitlab.nura.eco/tauchgang/u-boot.git?ref=release/v2026.07&shallow=1";
       flake = false;
     };
 

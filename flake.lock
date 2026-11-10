@@ -159,18 +159,19 @@
     "u-boot": {
       "flake": false,
       "locked": {
-        "lastModified": 1794261156,
-        "narHash": "sha256-/R5hCf3fmmc83ICMzJGfoC4UB5O3kKhcHYMhKOWTOcQ=",
-        "ref": "refs/heads/main",
-        "rev": "ecdcf9e365df6249a57cd8cc946e7026804ff4ae",
+        "lastModified": 1783525260,
+        "narHash": "sha256-4irdfnPp12I/66Cy9HndlriQNjA3oGebFR04hwTLv5g=",
+        "ref": "release/v2026.07",
+        "rev": "d5ce38a0f2664630c36ff9714c36bc8676489b9c",
         "shallow": true,
         "type": "git",
-        "url": "https://git.u-boot-project.org/u-boot/u-boot.git"
+        "url": "https://gitlab.nura.eco/tauchgang/u-boot.git"
       },
       "original": {
+        "ref": "release/v2026.07",
         "shallow": true,
         "type": "git",
-        "url": "https://git.u-boot-project.org/u-boot/u-boot.git"
+        "url": "https://gitlab.nura.eco/tauchgang/u-boot.git"
       }
     }
   },

@@ -169,7 +169,7 @@ rebuild-uboot:
 	$(MAKE) build-uboot
 
 $(UBOOT_BIN): | $(RESULTS)
-	nix build --impure '.#uboot-enchilada' --out-link $(RESULTS)/result-uboot
+	nix build --impure 'path:.#uboot-enchilada' --out-link $(RESULTS)/result-uboot
 	cp -L $(RESULTS)/result-uboot/u-boot-enchilada.img $@
 
 ## Flash U-Boot #################################################################

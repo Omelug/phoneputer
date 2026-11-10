@@ -14,9 +14,9 @@ nixos-system-extlinux.img
 nixos-system-p1.img
 nixos-system-p2.img
 nixos-system-p3.img
-vbmeta_disabled.img
-dtbo_empty.img
-uboot.img
+results/vbmeta_disabled.img
+results/dtbo_empty.img
+results/uboot.img
 rawprogram_system_split.xml
 result
 result-system

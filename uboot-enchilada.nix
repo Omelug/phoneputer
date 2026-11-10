@@ -67,13 +67,13 @@ in crossPkgs.stdenv.mkDerivation {
     # Apply Tauchgang's phone and SDM845 config fragments (matches their CI phone builds)
     cat board/qualcomm/qcom-phone.config >> configs/qcom_defconfig
     cat board/qualcomm/debug-sdm845.config >> configs/qcom_defconfig
-    # Enchilada-specific overrides (sed replaces all occurrences from both fragments)
     sed -i \
       -e 's|CONFIG_DEFAULT_DEVICE_TREE=.*|CONFIG_DEFAULT_DEVICE_TREE="qcom/sdm845-oneplus-enchilada"|' \
-      -e 's|CONFIG_ENV_DEFAULT_ENV_TEXT_FILE=.*|CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="board/qualcomm/enchilada.env"|' \
       configs/qcom_defconfig
     echo "CONFIG_FS_BTRFS=y" >> configs/qcom_defconfig
-    cp ${./u-boot-enchilada/board/qualcomm/enchilada.env} board/qualcomm/enchilada.env
+    # Match pre-built: qcom-phone.env with bootflow scan instead of bootefi bootmgr
+    sed -i 's|bootcmd=bootefi bootmgr.*|bootcmd=bootflow scan -b; pause; run menucmd|' \
+      board/qualcomm/qcom-phone.env
     patchShebangs scripts/
   '';
 

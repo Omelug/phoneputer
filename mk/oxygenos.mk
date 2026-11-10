@@ -17,12 +17,10 @@ EDL_REPO     := https://github.com/bkerler/edl.git
 EDL_COMMIT   := 1cda1a616748d608667b2d13b73a28d3197ceb45
 
 VENV         := external/.venv
-LOADER       := $(DECRYPTED)/fhprg_op6t.bin
-VBMETA_OFF   := $(DECRYPTED)/vbmeta_disabled.img
-LOADER_NAME  := 0008b0e10051459b_dd7c5f2e53176bee_fhprg_op6t.bin
-LOADER_SRC   := external/edl/Loaders/oneplus/$(LOADER_NAME)
+LOADER       := external/binaries/fhprg_op6t.bin
+VBMETA_OFF   := $(RESULTS)/vbmeta_disabled.img
 
-.PHONY: setup decrypt vbmeta loader edl-restore
+.PHONY: setup decrypt vbmeta edl-restore
 
 external/oppo_decrypt:
 	git clone $(OPPO_REPO) external/oppo_decrypt
@@ -63,18 +61,12 @@ $(DECRYPTED)/rawprogram0.xml: $(DECRYPTED)/settings.xml
 
 decrypt: $(DECRYPTED)/rawprogram0.xml
 
-$(VBMETA_OFF): | $(DECRYPTED)
-	mkdir -p $(dir $@)
+$(VBMETA_OFF): | $(RESULTS)
 	python3 -c "import struct; h=bytearray(256); h[0:4]=b'AVB0'; struct.pack_into('>I',h,4,1); struct.pack_into('>I',h,120,3); open('$@','wb').write(bytes(h)+bytes(4096-256))"
 
 vbmeta: $(VBMETA_OFF)
 
-$(LOADER): $(DECRYPTED)/settings.xml
-	cp $(LOADER_SRC) $@
-
-loader: $(LOADER)
-
-edl-restore: udev $(LOADER)
+edl-restore: udev
 	@echo ">>> Running qdl — in a second terminal run: adb reboot edl"
 	nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) \
 		$(DECRYPTED)/rawprogram4.xml \

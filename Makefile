@@ -14,10 +14,9 @@ include mk/nixos-full.mk
 
 .PHONY: help
 help:
-	@echo "Setup (run once in order):"
+	@echo "Setup (run once, only needed for edl-restore):"
 	@echo "  make setup    - clone oppo_decrypt + edl at pinned commits, create venv"
 	@echo "  make decrypt  - download OxygenOS zip, extract + decrypt OPS"
-	@echo "  make loader   - copy fhprg_op6t.bin EDL loader"
 	@echo ""
 	@echo "Build + flash (EDL, initial only):"
 	@echo "  make build          - build NixOS minimal (SSH only, fast)"

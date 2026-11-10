@@ -159,13 +159,13 @@ flash-boot: udev $(NIXOS_BOOT_IMG) $(LOADER)
 
 ## Build U-Boot from source #####################################################
 
-UBOOT_BIN := $(RESULTS)/u-boot-enchilada.bin
+UBOOT_BIN := $(RESULTS)/u-boot-enchilada.img
 
 build-uboot: $(UBOOT_BIN)
 
 $(UBOOT_BIN): | $(RESULTS)
 	nix build --impure '.#uboot-enchilada' --out-link $(RESULTS)/result-uboot
-	cp -L $(RESULTS)/result-uboot/spl/u-boot-spl.bin $@
+	cp -L $(RESULTS)/result-uboot/u-boot-enchilada.img $@
 
 ## Flash U-Boot #################################################################
 
@@ -174,11 +174,19 @@ $(RESULTS)/rawprogram_uboot.xml: $(UBOOT_BIN) $(VBMETA_OFF) $(DTBO_EMPTY)
 import os; \
 sz = os.path.getsize('$(UBOOT_BIN)'); \
 sectors = (sz + 4095) // 4096; \
-open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"u-boot-enchilada.bin\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''');"
+open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"u-boot-enchilada.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''');"
 
 flash-uboot: udev $(LOADER) $(RESULTS)/rawprogram_uboot.xml
 	@echo ">>> Flash U-Boot (built from source) to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
+
+ramdump: udev
+	@echo ">>> EDL RAM dump — phone must already be in EDL (9008) mode"
+	@echo ">>> Trigger EDL: hold Vol Down + Vol Up + Power until screen goes black, then check lsusb | grep 9008"
+	mkdir -p /tmp/ramdump
+	nix run nixpkgs#qdl -- ramdump -o /tmp/ramdump/
+	@echo ">>> Dump saved to /tmp/ramdump/ — search with:"
+	@echo "    strings /tmp/ramdump/*.bin | grep -i 'u-boot\|panic\|abort\|error\|enchilada' | head -60"
 
 ## Kernel update ################################################################
 

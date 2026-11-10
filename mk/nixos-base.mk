@@ -21,7 +21,8 @@ USB_IFACE ?= $(shell ip -br link show up | awk '/^(usb|enp[^ ]*u)/{print $$1; ex
 
 .PHONY: ssh usb-internet udev monitor symlinks init-results \
         flash-system flash-system-send flash-boot flash-uboot build-uboot \
-        update-kernel update-kernel-config
+        update-kernel update-kernel-config \
+        read-gpt fix-slot
 
 $(RESULTS):
 	mkdir -p $@
@@ -191,6 +192,28 @@ ramdump: udev
 	nix run nixpkgs#qdl -- ramdump -o /tmp/ramdump/
 	@echo ">>> Dump saved to /tmp/ramdump/ — search with:"
 	@echo "    strings /tmp/ramdump/*.bin | grep -i 'u-boot\|panic\|abort\|error\|enchilada' | head -60"
+
+## Boot slot repair (A/B bootctrl reset) ########################################
+
+$(RESULTS)/rawprogram_read_gpt4.xml: | $(RESULTS)
+	python3 -c "\
+open('$@','w').write('<?xml version=\"1.0\" ?>\n<data>\n' + \
+  '  <!-- Read LUN4 sectors 0-39: GPT header + partition entries -->\n' + \
+  '  <read physical_partition_number=\"4\" start_sector=\"0\" num_partition_sectors=\"40\" filename=\"lun4_gpt.bin\" />\n' + \
+  '</data>\n')"
+
+read-gpt: udev $(LOADER) $(RESULTS)/rawprogram_read_gpt4.xml
+	@echo ">>> Reading LUN4 GPT — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_read_gpt4.xml
+	@echo ">>> GPT dump saved to $(RESULTS)/lun4_gpt.bin"
+	@echo ">>> Now run: python3 fix_bootslot.py"
+
+fix-slot: udev $(LOADER)
+	@test -f $(RESULTS)/misc_bootctrl.bin || (echo "ERROR: run 'python3 fix_bootslot.py' first"; exit 1)
+	@test -f $(RESULTS)/rawprogram_fix_slot.xml || (echo "ERROR: run 'python3 fix_bootslot.py' first"; exit 1)
+	@echo ">>> Fix A/B boot slot (reset slot A tries) — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_fix_slot.xml
+	@echo ">>> Slot A reset: priority=15 tries=7. Next: make flash-uboot, then power on."
 
 ## Kernel update ################################################################
 

@@ -72,6 +72,8 @@
         agenix.nixosModules.default
         ./configuration.nix
         ./firmware.nix
+        # ponytail: mobile-nixos kernel builder references "net-tools" but nixpkgs attr is "nettools"
+        { nixpkgs.overlays = [ (final: prev: { net-tools = prev.nettools; }) ]; }
       ];
     in {
       packages.${buildSystem}.uboot-enchilada =

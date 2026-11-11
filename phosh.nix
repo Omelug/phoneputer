@@ -35,7 +35,7 @@
 
   services.xserver.xkb.layout = "us,cz";
 
-  services.desktopManager.phosh = {
+  services.xserver.desktopManager.phosh = {
     enable = true;
     user = "nixos";
     group = "users";

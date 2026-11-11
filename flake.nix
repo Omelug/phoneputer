@@ -71,7 +71,6 @@
         (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
         agenix.nixosModules.default
         ./configuration.nix
-        ./kernel-ccache.nix
         ./firmware.nix
       ];
     in {
@@ -84,6 +83,7 @@
           specialArgs = { inherit mobile-nixos-patched bengalos-firmware sdm845-firmware; };
           modules = baseModules ++ [
             { nixpkgs.buildPlatform.system = builtins.currentSystem; }
+            { programs.ccache.enable = nixpkgs.lib.mkForce false; }
           ];
         };
 
@@ -95,6 +95,7 @@
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
             ./kernel-sdm845-next.nix
+            ./kernel-ccache.nix
           ];
         };
       };

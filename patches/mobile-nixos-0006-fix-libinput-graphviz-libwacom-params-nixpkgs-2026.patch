@@ -1,25 +1,23 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: TorShell <torshell@fakeemail.edu>
 Date: Wed, 11 Nov 2026 00:00:00 +0000
-Subject: [PATCH] boot/overlay: fix libinput override params for nixpkgs 2026+
+Subject: [PATCH] boot/overlay: remove libwacom/graphviz override args from libinput
 
-nixpkgs renamed graphviz → graphviz-nox and replaced the libwacom
-package argument with a wacomSupport boolean. Remove the now-invalid
-graphviz = null argument (documentationSupport = false already disables
-it) and switch libwacom = null to wacomSupport = false.
+Both libwacom and graphviz .override{} args have been removed across nixpkgs
+versions. Drop them — the meson flag -Dlibwacom=false in overrideAttrs already
+disables libwacom at build time, and documentationSupport=false handles graphviz.
 
 ---
- boot/overlay/libinput/default.nix | 3 +--
- 1 file changed, 1 insertion(+), 2 deletions(-)
+ boot/overlay/libinput/default.nix | 2 --
+ 1 file changed, 0 insertions(+), 2 deletions(-)
 
 --- a/boot/overlay/libinput/default.nix
 +++ b/boot/overlay/libinput/default.nix
-@@ -4,10 +4,9 @@
+@@ -4,12 +4,10 @@
  , buildPackages
  }:
  (libinput.override {
 -      libwacom = null;
-+      wacomSupport = false;
        documentationSupport = false;
        doxygen = null;
 -      graphviz = null;

@@ -3,9 +3,9 @@
 Inject /boot/extlinux/extlinux.conf into a writable copy of a NixOS mobile
 system.img so U-Boot can boot it directly without a prior Android boot.img step.
 
-Finds the mobile-nixos kernel (Image.gz) and initrd in the Nix store embedded
+Finds the mobile-nixos kernel (Image) and initrd in the Nix store embedded
 in the image, reads the kernel cmdline from the sibling Android boot.img, then
-writes /boot/extlinux/extlinux.conf via debugfs.
+writes /boot/extlinux/extlinux.conf via debugfs (ext4).
 
 Usage:
     python3 inject_extlinux.py <writable-system.img>
@@ -33,14 +33,13 @@ def find_store_entry(image: str, pattern: str, label: str) -> str:
     text = debugfs_ls(image, "/nix/store")
     m = re.search(pattern, text)
     if not m:
-        die(f"{label} not found in /nix/store — run 'make build' first")
+        die(f"{label} not found in /nix/store — run 'make build-phosh' first")
     return m.group(1)
 
 
 def read_boot_cmdline(image_path: str) -> str:
     """Extract kernel cmdline from the Android boot.img built alongside system.img."""
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    # Check new results/ layout first, fall back to old mobile-nixos/ layout
     for candidate in [
         os.path.join(script_dir, "results", "result-mobile", "boot.img"),
         os.path.join(script_dir, "mobile-nixos", "result", "boot.img"),
@@ -73,7 +72,7 @@ def inject(image: str) -> None:
     kernel_dir = find_store_entry(image, r"(\S+-linux-\d+\.\d+\.\d+[^\s]*)(?<!-modules)(?<!-dev)", "Linux kernel")
     initrd_dir  = find_store_entry(image, r"(\S+-mobile-nixos-initrd-\S+?)(?!\S)", "mobile-nixos initrd")
 
-    kernel  = f"/nix/store/{kernel_dir}/Image.gz"
+    kernel  = f"/nix/store/{kernel_dir}/Image"
     initrd  = f"/nix/store/{initrd_dir}/initrd"
     cmdline = read_boot_cmdline(image)
 

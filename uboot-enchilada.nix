@@ -64,15 +64,20 @@ in crossPkgs.stdenv.mkDerivation {
   ];
 
   postPatch = ''
-    # Apply Tauchgang's phone and SDM845 config fragments (matches their CI phone builds)
+    # Apply Tauchgang's config fragments (matches their release builds)
     cat board/qualcomm/qcom-phone.config >> configs/qcom_defconfig
     cat board/qualcomm/debug-sdm845.config >> configs/qcom_defconfig
+    cat configs/tauchgang.config >> configs/qcom_defconfig
     sed -i \
       -e 's|CONFIG_DEFAULT_DEVICE_TREE=.*|CONFIG_DEFAULT_DEVICE_TREE="qcom/sdm845-oneplus-enchilada"|' \
       configs/qcom_defconfig
-    echo "CONFIG_FS_BTRFS=y" >> configs/qcom_defconfig
-    # Match pre-built: qcom-phone.env with bootflow scan instead of bootefi bootmgr
-    sed -i 's|bootcmd=bootefi bootmgr.*|bootcmd=bootflow scan -b; pause; run menucmd|' \
+    echo "CONFIG_CMD_SYSBOOT=y" >> configs/qcom_defconfig
+    echo "CONFIG_CONSOLE_MUX=y" >> configs/qcom_defconfig
+    # sysboot on blkmap directly: pre-built has blkmap_bootdev so bootflow finds it,
+    # but that driver is not in source at our commit — bypass with direct sysboot.
+    # preboot already runs setup_blkmap which does: blkmap create root; blkmap map root ...
+    # ext2 covers ext2/3/4; userdata is ext4 (ABL corruption of LBA1 is avoided by U-Boot in boot_a).
+    sed -i 's|bootcmd=bootefi bootmgr.*|bootcmd=blkmap get root dev ubootdev; sysboot blkmap ''${ubootdev} ext2 ''${scriptaddr} /boot/extlinux/extlinux.conf; pause; run menucmd|' \
       board/qualcomm/qcom-phone.env
     patchShebangs scripts/
   '';
@@ -92,7 +97,9 @@ in crossPkgs.stdenv.mkDerivation {
   installPhase = ''
     mkdir -p $out
     gzip -9 -c u-boot-dtb.bin > u-boot-dtb.bin.gz
-    mkbootimg ${bootimgArgs} -o $out/u-boot-enchilada.img
+    # pre-built has a 21-byte empty-gzip ramdisk; match it so ABL behaves identically
+    echo -n | gzip -n -c > empty-ramdisk.gz
+    mkbootimg ${bootimgArgs} --ramdisk empty-ramdisk.gz -o $out/u-boot-enchilada.img
   '';
 
   meta.platforms = [ "aarch64-linux" ];

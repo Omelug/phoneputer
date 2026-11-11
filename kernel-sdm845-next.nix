@@ -59,10 +59,11 @@ in
       src = sdm845-linux;
       patches = [];
       isModular = true;
-      isCompressed = "gz";
+      isCompressed = false;
       # nixpkgs 2026-10+ removed platform.linux-kernel from stdenv.hostPlatform;
       # pass kernelTarget explicitly to bypass the broken default in kernel-builder.
-      kernelTarget = "Image.gz";
+      # booti on aarch64 requires uncompressed Image — Image.gz causes "failed to decompress".
+      kernelTarget = "Image";
       # MSM DRM generates headers via Python; modules compressed with zstd
       nativeBuildInputs = [ pkgs.python3 pkgs.zstd pkgs.ccache pkgs.buildPackages.dtc ];
       # Override CC/HOSTCC with wrapper scripts (single path, no spaces — kernel Makefile

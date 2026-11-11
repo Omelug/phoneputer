@@ -64,6 +64,7 @@
           ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
           ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
           ./patches/mobile-nixos-0005-fix-sdm845-kernel-config-cross-hostcc.patch
+          ./patches/mobile-nixos-0006-fix-libinput-graphviz-libwacom-params-nixpkgs-2026.patch
         ];
       };
       baseModules = [
@@ -71,7 +72,6 @@
         agenix.nixosModules.default
         ./configuration.nix
         ./kernel-ccache.nix
-        ./btrfs-rootfs.nix
         ./firmware.nix
       ];
     in {

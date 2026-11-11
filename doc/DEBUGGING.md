@@ -1,5 +1,26 @@
 # Debugging Guide — phoneputer (NixOS Mobile, OnePlus 6)
 
+## U-Boot sériová konzole (přes USB)
+
+U-Boot podporuje sériovou konzoli přes USB (CDC ACM gadget) — telefon se přes USB připojí k laptopu jako sériový port.
+
+Použití: říci Claudovi, že chceš USB konzoli → spustit minicom/picocom na `/dev/ttyACM0`, pak zapnout telefon.
+
+```bash
+# USB CDC serial na laptopu:
+picocom -b 115200 /dev/ttyACM0
+
+# Nebo minicom:
+minicom -D /dev/ttyACM0 -b 115200
+```
+
+U-Boot výstup při bootu ukáže:
+- `blkmap get root dev ubootdev` — zda se podařilo namapovat userdata
+- `sysboot blkmap ...` — zda U-Boot našel extlinux.conf
+- `booti` — zda se kernel spustil
+
+---
+
 ## Připojení k telefonu
 
 ```bash

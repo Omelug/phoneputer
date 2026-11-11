@@ -20,7 +20,7 @@ SPLIT_AT       := 500000
 USB_IFACE ?= $(shell ip -br link show up | awk '/^(usb|enp[^ ]*u)/{print $$1; exit}')
 
 .PHONY: ssh usb-internet udev monitor symlinks init-results \
-        flash-system flash-system-send flash-boot flash-uboot build-uboot \
+        flash-system flash-system-send flash-boot flash-uboot flash-uboot-nura build-uboot \
         update-kernel update-kernel-config \
         read-misc fix-slot
 
@@ -109,6 +109,8 @@ init-results: | $(RESULTS)
 $(NIXOS_SYSTEM_RAW): symlinks
 	@echo "Converting Android sparse image to raw ext4 (~60s, needs ~1 GB extra space)..."
 	simg2img $(NIXOS_SYSTEM_IMG) $@
+	@echo "Injecting /boot/extlinux/extlinux.conf for U-Boot bootstrap..."
+	python3 inject_extlinux.py $@
 
 $(RAWPROGRAM_SYSTEM): $(NIXOS_SYSTEM_RAW)
 	python3 -c "\
@@ -184,6 +186,11 @@ open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZ
 flash-uboot: udev $(LOADER) $(RESULTS)/rawprogram_uboot.xml
 	@echo ">>> Flash U-Boot (built from source) to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
+
+flash-uboot-nura: udev $(LOADER)
+	cp -f $(UBOOT_IMG) $(UBOOT_BIN)
+	rm -f $(RESULTS)/rawprogram_uboot.xml
+	$(MAKE) flash-uboot
 
 ramdump: udev
 	@echo ">>> EDL RAM dump — phone must already be in EDL (9008) mode"

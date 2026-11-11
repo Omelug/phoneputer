@@ -25,6 +25,8 @@ help:
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo "  make flash-boot     - flash boot.img via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
+	@echo "  make flash-uboot-nura - flash nura pre-built U-Boot (external/binaries/)"
+	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo ""
 	@echo "Deploy (after first boot — no EDL needed):"
 	@echo "  make deploy-phosh          - phosh: build + push + activate on next reboot"

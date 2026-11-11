@@ -4,7 +4,7 @@
 .PHONY: build deploy deploy-switch
 
 build: | $(RESULTS)
-	nix build --impure --max-jobs 0 \
+	nix build --impure --max-jobs 2 \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L

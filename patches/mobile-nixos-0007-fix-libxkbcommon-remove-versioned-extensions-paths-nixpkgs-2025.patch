@@ -1,0 +1,14 @@
+Remove xkb-config-unversioned/versioned-extensions-path meson flags from
+stage-1 libxkbcommon overlay. These options were added in libxkbcommon
+after 1.10.0; nixpkgs June 2025 provides 1.10.0 so meson rejects them.
+--- a/boot/overlay/libxkbcommon/default.nix
++++ b/boot/overlay/libxkbcommon/default.nix
+@@ -26,8 +26,6 @@
+     # In stage-2, use the regular xkbcommon lib.
+     "-Dxkb-config-root=/NEEDS/OVERRIDE/etc/X11/xkb"
+     "-Dx-locale-root=/NEEDS/OVERRIDE/share/X11/locale"
+-    "-Dxkb-config-unversioned-extensions-path=/NEEDS/OVERRIDE/share/X11/xkb-extensions"
+-    "-Dxkb-config-versioned-extensions-path=/NEEDS/OVERRIDE/share/X11/xkb-extensions"
+   ];
+
+   outputs = [ "out" "dev" ];

@@ -61,7 +61,6 @@
         src = mobile-nixos;
         patches = [
           ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
-          ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
           ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
           ./patches/mobile-nixos-0005-fix-sdm845-kernel-config-cross-hostcc.patch
           ./patches/mobile-nixos-0006-fix-libinput-graphviz-libwacom-params-nixpkgs-2026.patch
@@ -86,10 +85,11 @@
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit mobile-nixos-patched bengalos-firmware sdm845-firmware; };
+          specialArgs = { inherit mobile-nixos-patched bengalos-firmware sdm845-firmware sdm845-linux; };
           modules = baseModules ++ [
             { nixpkgs.buildPlatform.system = builtins.currentSystem; }
             { programs.ccache.enable = nixpkgs.lib.mkForce false; }
+            ./kernel-src-flake.nix
           ];
         };
 

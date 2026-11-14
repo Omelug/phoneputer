@@ -1,12 +1,19 @@
 {
-  description = "NixOS Mobile for OnePlus 6 (enchilada)";
+  description = "NixOS Mobile for OnePlus 6 (enchilada) — mobile-nixos-next base";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    mobile-nixos = {
-      url = "github:mwlaboratories/mobile-nixos/sdm845-bleeding-edge";
-      flake = false;
+    mobile-nixos-next = {
+      url = "github:phodina/mobile-nixos-next/sdm845-next";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    # Required by mobile-nixos-next sdm845-mainline family (microhop initrd).
+    # Pinned to the same commit mobile-nixos-next expects (its flake.nix).
+    microhop = {
+      url = "github:phodina/microhop/33246f832b2bc214b3b0de747bd0c61fe60cecc0";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     bengalos-firmware = {
@@ -18,9 +25,6 @@
       url = "git+https://gitlab.com/sdm845-mainline/firmware-oneplus-sdm845?rev=3ec855b2247291c79652b319dfe93f7747363c86&shallow=1";
       flake = false;
     };
-
-    # bengalos-libcamera: removed — add back when restoring camera support (IMX519/IMX376K patches)
-    # url = "git+https://salsa.debian.org/BengalOS-team/pkgs/libcamera?ref=packaging/forky";
 
     # Provides pkgs.rust-bin.stable."x.y.z" — used to build tuxdoctor with rustc 1.88
     # (ashpd-0.13.10 uses let-chains, stabilized in 1.88; nixpkgs has 1.87).
@@ -34,71 +38,58 @@
       flake = false;
     };
 
-    # sdm845/linux community kernel — pin via: make update-kernel
-    sdm845-linux = {
-      url = "git+https://codeberg.org/sdm845/linux?ref=sdm845-next&shallow=1";
-      flake = false;
-    };
-
-    u-boot = {
-      url = "git+https://gitlab.com/solderchef/u-boot.git?ref=drydock-2027.01&shallow=1";
-      flake = false;
-    };
-
     agenix = {
       url = "github:ryantm/agenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, mobile-nixos, sdm845-linux, u-boot, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
+  outputs = { self, nixpkgs, mobile-nixos-next, microhop, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
       system = "aarch64-linux";
-      buildSystem = builtins.currentSystem;
-      pkgs = nixpkgs.legacyPackages.${buildSystem};
-      mobile-nixos-patched = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
-        name = "mobile-nixos-patched";
-        src = mobile-nixos;
+      # Patch mobile-nixos-next source to fix nixpkgs 2026+ kernel builder breakage.
+      mobile-nixos-src = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
+        name = "mobile-nixos-next-patched";
+        src = mobile-nixos-next;
         patches = [
-          ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
-          ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
-          ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
-          ./patches/mobile-nixos-0005-fix-sdm845-kernel-config-cross-hostcc.patch
-          ./patches/mobile-nixos-0006-fix-libinput-graphviz-libwacom-params-nixpkgs-2026.patch
-          ./patches/mobile-nixos-0008-fix-sdm845-depmod-version-suffix.patch
-          ./patches/mobile-nixos-0009-fix-kernel-validator-snippet-host-bash.patch
+          ./patches/mobile-nixos-next-0001-kernel-builder-platform-linux-kernel-fallback.patch
         ];
       };
-      baseModules = [
-        (import "${mobile-nixos-patched}/lib/configuration.nix" { device = "oneplus-enchilada"; })
+      moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
+
+      commonOverlays = [
+        (final: prev: { microhop = microhop.packages.${system}.microhop; })
+        (import "${mobile-nixos-src}/overlay/overlay.nix")
+      ];
+
+      baseModules = moduleList ++ [
+        "${mobile-nixos-src}/devices/oneplus-enchilada"
+        {
+          mobile.enable = true;
+          networking.hostName = "phoneputer";
+          system.stateVersion = "26.05";
+          nixpkgs.overlays = commonOverlays;
+          nixpkgs.config.allowUnfree = true;
+          nixpkgs.buildPlatform.system = builtins.currentSystem;
+        }
         agenix.nixosModules.default
         ./configuration.nix
         ./firmware.nix
       ];
     in {
-      packages.${buildSystem}.uboot-enchilada =
-        import ./uboot-enchilada.nix { inherit pkgs u-boot; lib = nixpkgs.lib; };
-
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit mobile-nixos-patched bengalos-firmware sdm845-firmware sdm845-linux; };
-          modules = baseModules ++ [
-            { nixpkgs.buildPlatform.system = builtins.currentSystem; }
-            { programs.ccache.enable = nixpkgs.lib.mkForce false; }
-            ./kernel-sdm845-next.nix
-          ];
+          specialArgs = { inherit bengalos-firmware sdm845-firmware; };
+          modules = baseModules;
         };
 
         phoneputer-full = nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = { inherit sdm845-linux bengalos-firmware sdm845-firmware tuxdoctor mobile-nixos-patched; };
+          specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
           modules = baseModules ++ [
-            { nixpkgs.buildPlatform.system = builtins.currentSystem; }
-            { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
+            { nixpkgs.overlays = commonOverlays ++ [ rust-overlay.overlays.default ]; }
             ./phosh.nix
-            ./kernel-sdm845-next.nix
-            ./kernel-ccache.nix
           ];
         };
       };

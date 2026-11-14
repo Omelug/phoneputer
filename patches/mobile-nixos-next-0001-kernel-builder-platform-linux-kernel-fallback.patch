@@ -5,13 +5,13 @@ Subject: [PATCH] kernel/builder: handle missing platform.linux-kernel (nixpkgs 2
 
 nixpkgs 2026-10 removed linux-kernel from stdenv.hostPlatform.
 Provide fallback via `or` — aarch64 defaults to Image + DTB=true.
-
 ---
  overlay/mobile-nixos/kernel/builder.nix | 7 ++++---
  1 file changed, 4 insertions(+), 3 deletions(-)
 
+diff --git a/overlay/mobile-nixos/kernel/builder.nix b/overlay/mobile-nixos/kernel/builder.nix
 --- a/overlay/mobile-nixos/kernel/builder.nix
-+++ b/overlay/mobile-niake build-phoshxos/kernel/builder.nix
++++ b/overlay/mobile-nixos/kernel/builder.nix
 @@ -162,9 +162,10 @@
 
  # Used to provide the default kernelFile
@@ -35,12 +35,14 @@ Provide fallback via `or` — aarch64 defaults to Image + DTB=true.
  in
 
  # This `let` block allows us to have a self-reference to this derivation.
-@@ -220,7 +221,7 @@
+@@ -221,7 +222,7 @@
 
    depsBuildBuild = [ buildPackages.stdenv.cc ];
-   nativeBuildInputs = [ perl bc net-tools openssl rsync gmp libmpc mpfr ]
+   nativeBuildInputs = [ perl bc nettools openssl rsync gmp libmpc mpfr ]
 -    ++ optional (platform.linux-kernel.target == "uImage") buildPackages.ubootTools
 +    ++ optional ((platform.linux-kernel or { target = "Image"; }).target == "uImage") buildPackages.ubootTools
      ++ optional (lib.versionAtLeast version "4.14" && lib.versionOlder version "5.8") libelf
      ++ optional (lib.versionAtLeast version "4.15") util-linux
      ++ optionals (lib.versionAtLeast version "4.16") [ bison flex ]
+--
+2.0.0

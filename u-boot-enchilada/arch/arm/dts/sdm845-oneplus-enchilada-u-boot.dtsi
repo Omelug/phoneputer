@@ -1,7 +1,0 @@
-// SPDX-License-Identifier: GPL-2.0
-
-/ {
-	chosen {
-		stdout-path = "serial0:115200n8";
-	};
-};

@@ -1,3 +1,0 @@
-{ ... }: {
-  phoneputer.kernel.ccache = true;
-}

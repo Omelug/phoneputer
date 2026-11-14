@@ -2,7 +2,6 @@
 ## Subsystems: mk/nixos-base.mk, mk/nixos-minimal.mk, mk/nixos-full.mk, mk/oxygenos.mk
 
 RESULTS   := results
-UBOOT_IMG := external/binaries/u-boot-oneplus-enchilada.img
 PHONE_IP  ?=
 
 -include mk/oxygenos.mk
@@ -20,12 +19,12 @@ help:
 	@echo ""
 	@echo "Build + flash (EDL, initial only):"
 	@echo "  make build          - build NixOS minimal (SSH only, fast)"
-	@echo "  make build-phosh    - build phoneputer-phosh (Phosh + sdm845-next kernel)"
+	@echo "  make build-full     - build phoneputer-full (Phosh)"
+	@echo "  make flash-firmware-oos - flash OxygenOS firmware (xbl/abl/aop/tz/modem...)"
+	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo "  make flash-system   - flash userdata via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
-	@echo "  make flash-boot     - flash boot.img via EDL"
-	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
-	@echo "  make flash-uboot-nura - flash nura pre-built U-Boot (external/binaries/)"
+	@echo "  make flash-boot     - flash boot.img to boot_a+boot_b via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo ""
 	@echo "Deploy (after first boot — no EDL needed):"
@@ -41,7 +40,6 @@ help:
 	@echo "  make ssh              - ADB forward + SSH into phone"
 	@echo "  make udev             - EDL udev rule (run after each laptop reboot)"
 	@echo "  make usb-internet     - share laptop internet to phone via USB"
-	@echo "  make update-kernel    - update sdm845-linux flake pin + kernel config"
 	@echo "  make init-results     - migrate existing build outputs to results/"
 	@echo "  make edl-restore      - restore OxygenOS bootloader via EDL"
 	@echo "  Free space: ssh phone 'nix-collect-garbage -d'"

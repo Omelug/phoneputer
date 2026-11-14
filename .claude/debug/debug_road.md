@@ -107,6 +107,17 @@
 - Příčina: firmware_class.path ukazuje na Nix store, ale v initrd ještě není namountovaný
 - Řešení: a630_zap.mbn je přímo v initrd přes `mobile.boot.stage-1.firmware` v phosh.nix
 
+### Telefon neukazuje nic po flashnutí U-Boot — VYŘEŠENO (2026-11-14)
+
+- Symptom: po `make flash-uboot` telefon nevykazuje žádnou aktivitu — žádné USB, žádné ADB
+- Příčina: solderchef U-Boot (`drydock-2027.01`) volal `clk_set_rate(core_clk_unipro)` a
+  `clk_enable_bulk` v `ufs_qcom_init()`. Na SDM845 ABL tyto věci již inicializuje před spuštěním
+  U-Bootu — jejich opětovné nastavení zasekne UFS bus → `scsi scan` visí → `setup_blkmap` selže →
+  `extlinux_boot` selže → phonemenu (bez fungujícího USB v U-Bootu = žádná aktivita)
+- Řešení: `patches/fix-ufs-qcom-sdm845.py` v `uboot-enchilada.nix` odstraní clk_set_rate a early
+  clk_enable_bulk, zachová jen `clk_get_bulk` (clocks se enableují přes setup_clocks PRE_CHANGE)
+- Poznámka: "fastboot never works" je normální — U-Boot USB na SDM845 nefunguje, to není chyba
+
 ---
 
 ## Rychlé příkazy

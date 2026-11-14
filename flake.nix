@@ -41,7 +41,7 @@
     };
 
     u-boot = {
-      url = "git+https://gitlab.nura.eco/tauchgang/u-boot.git?ref=release/v2026.07&shallow=1";
+      url = "git+https://gitlab.com/solderchef/u-boot.git?ref=drydock-2027.01&shallow=1";
       flake = false;
     };
 
@@ -61,9 +61,12 @@
         src = mobile-nixos;
         patches = [
           ./patches/mobile-nixos-0002-fix-linux-kernel-platform-attr-removed-in-nixpkgs-2026.patch
+          ./patches/mobile-nixos-0003-fix-libinput-lua-dep-nixpkgs-2026.patch
           ./patches/mobile-nixos-0004-fix-sdm845-modDirVersion-sdm845-suffix.patch
           ./patches/mobile-nixos-0005-fix-sdm845-kernel-config-cross-hostcc.patch
           ./patches/mobile-nixos-0006-fix-libinput-graphviz-libwacom-params-nixpkgs-2026.patch
+          ./patches/mobile-nixos-0008-fix-sdm845-depmod-version-suffix.patch
+          ./patches/mobile-nixos-0009-fix-kernel-validator-snippet-host-bash.patch
         ];
       };
       baseModules = [
@@ -71,12 +74,6 @@
         agenix.nixosModules.default
         ./configuration.nix
         ./firmware.nix
-        # ponytail: mobile-nixos references packages renamed/moved in nixpkgs
-        { nixpkgs.overlays = [ (final: prev: {
-          net-tools = prev.nettools;          # kernel/builder.nix expects net-tools
-          svgo = prev.nodePackages.svgo;      # gui-assets/default.nix expects svgo
-          libx11 = prev.xorg.libX11;          # initrd-boot-gui.nix expects libx11
-        }) ]; }
       ];
     in {
       packages.${buildSystem}.uboot-enchilada =
@@ -89,11 +86,11 @@
           modules = baseModules ++ [
             { nixpkgs.buildPlatform.system = builtins.currentSystem; }
             { programs.ccache.enable = nixpkgs.lib.mkForce false; }
-            ./kernel-src-flake.nix
+            ./kernel-sdm845-next.nix
           ];
         };
 
-        phoneputer-phosh = nixpkgs.lib.nixosSystem {
+        phoneputer-full = nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit sdm845-linux bengalos-firmware sdm845-firmware tuxdoctor mobile-nixos-patched; };
           modules = baseModules ++ [

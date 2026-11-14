@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TorShell <torshell@fakeemail.edu>
+Date: Fri, 14 Nov 2026 00:00:00 +0000
+Subject: [PATCH] devices/families/sdm845-mainline: fix depmod version missing -sdm845 suffix
+
+Patch 0004 set modDirVersion = version + "-sdm845", so modules are
+installed to lib/modules/<version>-sdm845/. The explicit depmod call
+in postInstall still used bare ${version}, causing:
+
+  depmod: ERROR: could not open directory lib/modules/<version>: No such file or directory
+
+Fix: pass the full modDirVersion (with suffix) to depmod.
+
+---
+ devices/families/sdm845-mainline/kernel/default.nix | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/devices/families/sdm845-mainline/kernel/default.nix
++++ b/devices/families/sdm845-mainline/kernel/default.nix
+@@ -210,5 +210,5 @@
+     # Explicitly run depmod to generate modules.dep, modules.alias, etc.
+     # Cross-compilation causes make modules_install's depmod to silently fail.
+     echo ":: Running depmod to generate module dependency files"
+-    depmod -b "$out" -F "$buildRoot/System.map" "${version}"
++    depmod -b "$out" -F "$buildRoot/System.map" "${version}-sdm845"
+   '';

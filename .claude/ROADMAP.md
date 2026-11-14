@@ -4,4 +4,4 @@
 
 - **passcode** — dconf `lock-enabled=false` je v databázi, ale Phosh stále zobrazuje zámek; řešení: prázdné heslo nebo PAM bypass
 - **kernel/sdm845-minimal.config** — po úspěšném buildu vytáhnout `.config` z Pi (`find /nix/store -name '.config' -path '*linux*' ...`), zakázat display/camera/audio/modem skupiny, uložit jako statický config a použít v `kernel-ccache.nix` místo mobile-nixos dynamického defconfig
-- **doc/flash.md update** — dokumentuje starý U-Boot přístup, přepsat pro Android boot.img cestu
+- **.claude/doc/flash.md update** — dokumentuje starý U-Boot přístup, přepsat pro Android boot.img cestu

@@ -112,7 +112,6 @@ Command failed... `e2fsck -fp /dev/disk/by-label/NIXOS_SYSTEM` (4)
 Záložní superblock je na bloku 32768 (a záložní GDT na 32769+). `e2fsck -b 32768 -fp`
 přečte zálohu a automaticky opraví primární superblock + GDT.
 
-Toto je implementováno v `tasks/fix_auto_resize.rb` — spouští se automaticky při každém bootu.
 
 **Proč NE `e2fsck -fy`:**
 Trigger "trying backup blocks" uprostřed běhu smaže všechny inode/block alokace → ztráta dat.
@@ -237,7 +236,7 @@ ssh root@localhost -p 2222 'nix-env -p /nix/var/nix/profiles/system --set /tmp/n
 
 ## stage-1 FATAL: `resize2fs -f` selže po přechodu na btrfs
 
-**Příčina:** `fix_auto_resize.rb` kontroluje `@type` z initrd — hodnota je kompilovaná do boot.img při buildu.
+**Příčina:** `Tasks::AutoResize` kontroluje `@type` z initrd — hodnota je kompilovaná do boot.img při buildu.
 Pokud reflashuješ jen systém (`make flash-system`) ale ne boot (`make flash-boot`), initrd má stále `@type = "ext4"`,
 spustí `e2fsck` + `resize2fs` na btrfs partition → selže → FATAL.
 

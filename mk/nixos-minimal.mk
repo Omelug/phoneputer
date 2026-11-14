@@ -4,7 +4,7 @@
 .PHONY: build deploy deploy-switch
 
 build: | $(RESULTS)
-	nix build --impure --max-jobs 2 \
+	nix build --impure --max-jobs auto \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
@@ -12,7 +12,7 @@ build: | $(RESULTS)
 $(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img:
 	$(MAKE) build
 
-deploy: | $(RESULTS)
+define _do_deploy
 	nix build --impure \
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM)
@@ -20,15 +20,12 @@ deploy: | $(RESULTS)
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM)) && \
 	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
+		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration $(1)"
+endef
+
+deploy: | $(RESULTS)
+	$(call _do_deploy,boot)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch: | $(RESULTS)
-	nix build --impure \
-		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
-		--out-link $(RESULT_SYSTEM)
-	adb forward tcp:2222 tcp:22
-	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM)) && \
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
-	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration switch"
+	$(call _do_deploy,switch)

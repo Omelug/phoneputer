@@ -20,7 +20,7 @@ VENV         := external/.venv
 LOADER       := external/binaries/fhprg_op6t.bin
 VBMETA_OFF   := $(RESULTS)/vbmeta_disabled.img
 
-.PHONY: setup decrypt vbmeta edl-restore
+.PHONY: setup decrypt vbmeta edl-restore flash-firmware-oos
 
 external/oppo_decrypt:
 	git clone $(OPPO_REPO) external/oppo_decrypt
@@ -52,12 +52,12 @@ $(OPS_FILE): $(OXYOS_ZIP)
 $(DECRYPTED)/settings.xml: $(OPS_FILE) $(VENV)/.setup-done
 	mkdir -p $(DECRYPTED)
 	cd external && nix-shell shell.nix --run " \
-		.venv/bin/python3 oppo_decrypt/ofp_qc_decrypt.py \
+		.venv/bin/python3 oppo_decrypt/opscrypto.py decrypt \
 		$(CURDIR)/$(OPS_FILE) \
-		$(CURDIR)/$(DECRYPTED)"
+		--extractdir=$(CURDIR)/$(DECRYPTED)"
 
 $(DECRYPTED)/rawprogram0.xml: $(DECRYPTED)/settings.xml
-	cd $(DECRYPTED) && python3 $(CURDIR)/gen.py
+	cd $(DECRYPTED) && python3 $(CURDIR)/mk/scripts/gen.py
 
 decrypt: $(DECRYPTED)/rawprogram0.xml
 
@@ -68,6 +68,26 @@ vbmeta: $(VBMETA_OFF)
 
 edl-restore: udev
 	@echo ">>> Running qdl — in a second terminal run: adb reboot edl"
-	nix run nixpkgs#qdl -- --storage=ufs -d $(LOADER) \
+	nix run nixpkgs#qdl -- --storage=ufs -d -i $(DECRYPTED) $(LOADER) \
 		$(DECRYPTED)/rawprogram4.xml \
 		$(DECRYPTED)/patch4.xml
+
+## Flash OxygenOS firmware partitions only (xbl/abl/aop/tz/modem/...) — leaves
+## NixOS boot_a, vbmeta_a, dtbo_a, rootfs and GPT intact. Fixes blank-screen on
+## reboot after mainline-NixOS install when ABL firmware is too old
+## (per wiki.nura.eco "Upgrading firmware without Android installed").
+FW_FILTERED := $(DECRYPTED)/fw-filtered
+FW_RAWPROGRAMS := $(FW_FILTERED)/rawprogram1.xml $(FW_FILTERED)/rawprogram2.xml $(FW_FILTERED)/rawprogram4.xml $(FW_FILTERED)/rawprogram5.xml
+
+$(FW_FILTERED)/rawprogram%.xml: $(DECRYPTED)/rawprogram%.xml
+	mkdir -p $(FW_FILTERED)
+	python3 mk/scripts/filter_firmware_xml.py $< $@
+
+flash-firmware-oos: udev $(FW_RAWPROGRAMS)
+	@echo ">>> Flashing OxygenOS firmware (xbl/abl/aop/tz/modem...) — in a second terminal run: adb reboot edl"
+	@echo ">>> After this: run 'make flash-boot' to put NixOS boot.img back into boot_a/boot_b."
+	nix run nixpkgs#qdl -- --storage=ufs -d -i $(DECRYPTED) $(LOADER) \
+		$(FW_FILTERED)/rawprogram1.xml \
+		$(FW_FILTERED)/rawprogram2.xml \
+		$(FW_FILTERED)/rawprogram4.xml \
+		$(FW_FILTERED)/rawprogram5.xml

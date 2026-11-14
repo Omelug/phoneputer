@@ -56,7 +56,6 @@ in crossPkgs.stdenv.mkDerivation {
   pname = "uboot-enchilada";
   inherit version;
   src = u-boot;
-
   nativeBuildInputs = with pkgs.buildPackages; [
     bc bison dtc flex gnutls ncurses libuuid openssl
     (python3.withPackages (p: [ p.libfdt p.setuptools p.pyelftools ]))
@@ -64,26 +63,20 @@ in crossPkgs.stdenv.mkDerivation {
   ];
 
   postPatch = ''
-    # Apply Tauchgang's config fragments (matches their release builds)
-    cat board/qualcomm/qcom-phone.config >> configs/qcom_defconfig
-    cat board/qualcomm/debug-sdm845.config >> configs/qcom_defconfig
-    cat configs/tauchgang.config >> configs/qcom_defconfig
-    sed -i \
-      -e 's|CONFIG_DEFAULT_DEVICE_TREE=.*|CONFIG_DEFAULT_DEVICE_TREE="qcom/sdm845-oneplus-enchilada"|' \
-      configs/qcom_defconfig
-    echo "CONFIG_CMD_SYSBOOT=y" >> configs/qcom_defconfig
-    echo "CONFIG_CONSOLE_MUX=y" >> configs/qcom_defconfig
-    # sysboot on blkmap directly: pre-built has blkmap_bootdev so bootflow finds it,
-    # but that driver is not in source at our commit — bypass with direct sysboot.
-    # preboot already runs setup_blkmap which does: blkmap create root; blkmap map root ...
-    # ext2 covers ext2/3/4; userdata is ext4 (ABL corruption of LBA1 is avoided by U-Boot in boot_a).
-    sed -i 's|bootcmd=bootefi bootmgr.*|bootcmd=blkmap get root dev ubootdev; sysboot blkmap ''${ubootdev} ext2 ''${scriptaddr} /boot/extlinux/extlinux.conf; pause; run menucmd|' \
-      board/qualcomm/qcom-phone.env
+    # UFS: ABL already powered UFS on SDM845 before U-Boot runs.
+    # clk_set_rate(core_clk_unipro) + clk_enable_bulk stall the bus → scsi scan hangs.
+    # Remove both; keep clk_get_bulk so ufs_qcom_enable_clks works later when called
+    # via ufs_qcom_setup_clocks(PRE_CHANGE).
+    python3 ${./patches/fix-ufs-qcom-sdm845.py} drivers/ufs/ufs-qcom.c
+    # Enchilada-specific defconfig, board env, and U-Boot DTS overlay
+    cp ${./u-boot-enchilada/configs/qcom_sdm845_enchilada_defconfig} configs/qcom_sdm845_enchilada_defconfig
+    cp ${./u-boot-enchilada/board/qualcomm/enchilada.env} board/qualcomm/enchilada.env
+    cp ${./u-boot-enchilada/arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi} arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi
     patchShebangs scripts/
   '';
 
   configurePhase = ''
-    make qcom_defconfig \
+    make qcom_sdm845_enchilada_defconfig \
       CROSS_COMPILE=${cross} HOSTCC=${hostCC} HOSTCXX=${hostCXX} \
       "HOSTCFLAGS=${hostCF}" "HOSTLDFLAGS=${hostLF}"
   '';

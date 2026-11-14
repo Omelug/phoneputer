@@ -2,11 +2,11 @@
 
 Pracovní poznámky pro Claude. Kód a komentáře vždy anglicky, tento soubor česky.
 
-**Troubleshooting:** [doc/TROUBLESHOOTING.md](doc/TROUBLESHOOTING.md)
+**Troubleshooting:** [.claude/doc/TROUBLESHOOTING.md](.claude/doc/TROUBLESHOOTING.md)
 
-**Debugging:** [doc/DEBUGGING.md](doc/DEBUGGING.md) — logy, flagy, stage-1 debug
+**Debugging:** [.claude/doc/DEBUGGING.md](.claude/doc/DEBUGGING.md) — logy, flagy, stage-1 debug
 
-**Debug logy:** `debug/` — ukládat vždy logy z telefonu sem (`journalctl`, `dmesg`). Gitignorováno kromě `debug/debug_road.md`. Před každou relací přečíst `debug/debug_road.md`.
+**Debug logy:** `.claude/debug/` — ukládat vždy logy z telefonu sem (`journalctl`, `dmesg`). Gitignorováno kromě `debug_road.md`. Před každou relací přečíst `.claude/debug/debug_road.md`.
 
 **RoadMap** [.claude/ROADMAP.md](.claude/ROADMAP.md)
 
@@ -37,7 +37,7 @@ Aktuální stav větve `znova_a_lepe`: NixOS bootuje, U-Boot (mainline, non-SPL)
 4. ✅ **Kernel ze sdm845/linux** – flake input `sdm845-linux`, codeberg sdm845-next, version auto-detected z Makefile.
 5. ✅ **Kompilace na mobilu** s ccache — `make rebuild-phosh-on-phone`, ccache enabled v `phosh.nix`.
 6. **mwlaboratories/mobile-nixos fork** (sdm845-bleeding-edge) – přidává 4G, přední kameru. Tři věci najednou: (1) novější firmware, (2) aktualizovaný kernel config s `CONFIG_QCOM_Q6V5_MSS` atd., (3) případně novější kernel src. Změna: v `flake.nix` přepnout `mobile-nixos` input na `github:mwlaboratories/mobile-nixos/sdm845-bleeding-edge`. Pak `kernel-sdm845-next.nix` upravit — `configfile` bude z jejich forku místo z upstream.
-7. **Aktualizace `doc/flash.md`** – aktuálně dokumentuje starý U-Boot přístup, potřebuje přepsat pro Android boot.img.
+7. **Aktualizace `.claude/doc/flash.md`** – aktuálně dokumentuje starý U-Boot přístup, potřebuje přepsat pro Android boot.img.
 
 ---
 
@@ -129,7 +129,8 @@ Udržovat v `.claude/repos/` (shallow clones pro referenci):
 | `bengalos-recipes` | Zdroje tabulka: BengalOS recipes (referenční, není ve flake) |
 | `linux-sdm845` | flake input `sdm845-linux` (codeberg sdm845/linux) |
 | `mwlaboratories-phoneputer` | Zdroje tabulka: phoneputer 4G větev (referenční, není ve flake) |
-| `tauchgang-u-boot` | Referenční repo (mainline U-Boot fork) — použit pro qcom_defconfig jako základ |
+| `tauchgang-u-boot` | Starý U-Boot fork (archiv, již nepoužíván) |
+| `solderchef-u-boot` | flake input `u-boot` (aktivní, branch `drydock-2027.01`) |
 
 **Pozor**: sdm845/linux je 3.1 GB i se shallow clone – neklonovat lokálně, jen browsovat online.
 
@@ -172,6 +173,7 @@ Při prvním použití nového Makefile: `make init-results` přesune existujíc
 | Zdroj | URL | K čemu |
 |-------|-----|--------|
 | mobile-nixos | https://github.com/mobile-nixos/mobile-nixos | NixOS Mobile základ |
+| solderchef U-Boot | https://gitlab.com/solderchef/u-boot/-/tree/drydock-2027.01 | aktivní U-Boot fork — phonemenu, ESP, extlinux, FIT boot |
 | mobile-nixos fork (4G) | https://github.com/mwlaboratories/mobile-nixos/tree/sdm845-bleeding-edge | kernel 6.19+, 4G, front kamera |
 | mobile-nixos-next | https://github.com/phodina/mobile-nixos-next | rewrite mobile-nixos, enchilada podporována, sdm845-mainline family, ext4 default (BTRFS bez subvol @) |
 | sdm845/linux kernel | https://codeberg.org/sdm845/linux | vlastní kernel |
@@ -189,7 +191,7 @@ Při prvním použití nového Makefile: `make init-results` přesune existujíc
 
 ## Tutoriál
 
-Tutoriál je v `doc/flash.md` – popisuje jen aktuální fungující stav (EDL → U-Boot → SSH).  
+Tutoriál je v `.claude/doc/flash.md` – popisuje jen aktuální fungující stav (EDL → U-Boot → SSH).  
 **Nepřidávat** sekce pro věci, které ještě nefungují.
 
 ---
@@ -209,7 +211,7 @@ make loader  # zkopíruje fhprg_op6t.bin z .venv (jednou)
 
 ## Flash NixOS přes EDL — aktuální postup (dva EDL sessions)
 
-Celý postup je v `doc/flash.md`. Zde jen klíčové detaily.
+Celý postup je v `.claude/doc/flash.md`. Zde jen klíčové detaily.
 
 **Architektura partitionů:**
 - `boot_a` (LUN 4, sector 51334): **U-Boot** (668 KB) – ne NixOS kernel!
@@ -258,16 +260,17 @@ adb reboot edl      # Terminál 2
 
 ## U-Boot — klíčové detaily
 
-Buildí se z mainline upstream U-Boot (`git.u-boot-project.org`) přes `make build-uboot` → `make flash-uboot`.
+Buildí se z **solderchef U-Boot** (`gitlab.com/solderchef/u-boot`, branch `drydock-2027.01`) přes `make build-uboot` → `make flash-uboot`.
 Výstup: `results/u-boot-enchilada.img` (Android boot.img obalující U-Boot binary).
+
+Referenční klon: `.claude/repos/solderchef-u-boot/`
 
 **Jak funguje:** ABL loaduje U-Boot z `boot_a` jako Android boot.img (stejný formát jako kernel).
 U-Boot startuje s `CONFIG_SKIP_LOWLEVEL_INIT=y` — DRAM je již inicializován ABL.
-U-Boot skenuje UFS pro `/boot/extlinux/extlinux.conf` (`bootflow scan -b`) a bootuje NixOS.
+Boot sekvence: `preboot` spustí `scsi scan` + `setup_blkmap` (namapuje userdata jako blkmap 0), pak `bootcmd` zkusí `bootefi bootmgr` → `fit_boot` → `extlinux_boot` → `phonemenu`.
+`extlinux_boot` je přepsán v `uboot-enchilada.nix` (sed) na `sysboot blkmap 0 ext2 ... /boot/extlinux/extlinux.conf`.
 
-**Defconfig:** `u-boot-enchilada/configs/qcom_sdm845_enchilada_defconfig` — založen na upstream `qcom_defconfig`.
-**Env:** `u-boot-enchilada/board/qualcomm/enchilada.env` — `bootcmd=bootflow scan -b` (extlinux).
-**DTS overlay:** `u-boot-enchilada/arch/arm/dts/sdm845-oneplus-enchilada-u-boot.dtsi`
+**Build:** `uboot-enchilada.nix` — aplikuje config fragmenty (`qcom-phone.config`, `debug-sdm845.config`), přidává `CONFIG_CONSOLE_MUX=y`, nastaví `CONFIG_DEFAULT_DEVICE_TREE="qcom/sdm845-oneplus-enchilada"` (DTS je v `dts/upstream/src/arm64/qcom/`), přidá minimální `sdm845-oneplus-enchilada-u-boot.dtsi`, přepíše `extlinux_boot` v `qcom-phone.env`.
 
 **Proč U-Boot místo přímého kernelu v boot_a:**
 - Po jednom EDL flashnutí U-Boot → všechny budoucí aktualizace jen přes SSH

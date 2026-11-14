@@ -3,7 +3,7 @@
 
 RESULT_MOBILE       := $(RESULTS)/result-mobile
 RESULT_SYSTEM       := $(RESULTS)/result-system
-RESULT_SYSTEM_PHOSH := $(RESULTS)/result-system-phosh
+RESULT_SYSTEM_FULL := $(RESULTS)/result-system-full
 
 NIXOS_SYSTEM_IMG  := $(RESULTS)/nixos-system.img
 NIXOS_BOOT_IMG    := $(RESULTS)/nixos-boot.img
@@ -22,7 +22,7 @@ USB_IFACE ?= $(shell ip -br link show up | awk '/^(usb|enp[^ ]*u)/{print $$1; ex
 .PHONY: ssh usb-internet udev monitor symlinks init-results \
         flash-system flash-system-send flash-boot flash-uboot flash-uboot-nura build-uboot \
         update-kernel update-kernel-config \
-        read-misc fix-slot
+        read-misc fix-slot read-boot-a read-vbmeta-a read-partitions read-gpt
 
 $(RESULTS):
 	mkdir -p $@
@@ -75,9 +75,9 @@ monitor:
 symlinks: $(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img $(VBMETA_OFF) $(DTBO_EMPTY) | $(RESULTS)
 	ln -sf $(CURDIR)/$(RESULT_MOBILE)/system.img $(NIXOS_SYSTEM_IMG)
 	ln -sf $(CURDIR)/$(RESULT_MOBILE)/boot.img   $(NIXOS_BOOT_IMG)
-	ln -sf $(CURDIR)/$(VBMETA_OFF)                $(RESULTS)/vbmeta_disabled.img
+	@[ "$(CURDIR)/$(VBMETA_OFF)" = "$(CURDIR)/$(RESULTS)/vbmeta_disabled.img" ] || \
+		ln -sf $(CURDIR)/$(VBMETA_OFF) $(RESULTS)/vbmeta_disabled.img
 	ln -sf $(CURDIR)/$(UBOOT_IMG)                 $(RESULTS)/uboot.img
-	cp rawprogram_uboot.xml $(RESULTS)/rawprogram_uboot.xml
 
 init-results: | $(RESULTS)
 	@echo "Migrating build outputs to results/..."
@@ -90,9 +90,9 @@ init-results: | $(RESULTS)
 	  echo "  moved mobile-nixos/result → $(RESULTS)/result-mobile" || true
 	@[ -L result ] && \
 	  mv result $(RESULTS)/result-minimal && echo "  moved result → $(RESULTS)/result-minimal" || true
-	@[ -L result-system-phosh ] && \
-	  mv result-system-phosh $(RESULTS)/result-system-phosh && \
-	  echo "  moved result-system-phosh → $(RESULTS)/result-system-phosh" || true
+	@[ -L result-system-full ] && \
+	  mv result-system-full $(RESULTS)/result-system-full && \
+	  echo "  moved result-system-full → $(RESULTS)/result-system-full" || true
 	@[ -f external/OnePlus_6_OxygenOS_10.3.8.zip ] && \
 	  mkdir -p $(RESULTS)/oxygenos && \
 	  mv external/OnePlus_6_OxygenOS_10.3.8.zip $(RESULTS)/oxygenos/ && \
@@ -107,10 +107,16 @@ init-results: | $(RESULTS)
 ## Flash system (userdata) ######################################################
 
 $(NIXOS_SYSTEM_RAW): symlinks
-	@echo "Converting Android sparse image to raw ext4 (~60s, needs ~1 GB extra space)..."
-	simg2img $(NIXOS_SYSTEM_IMG) $@
+	@if od -A x -t x1 -N 4 $(NIXOS_SYSTEM_IMG) | grep -q "3a ff 26 ed"; then \
+	  echo "Sparse image detected, converting (~60s)..."; \
+	  simg2img $(NIXOS_SYSTEM_IMG) $@; \
+	else \
+	  echo "Raw ext4 image detected, copying (~60s)..."; \
+	  cp $(NIXOS_SYSTEM_IMG) $@; \
+	fi
+	chmod +w $@
 	@echo "Injecting /boot/extlinux/extlinux.conf for U-Boot bootstrap..."
-	python3 inject_extlinux.py $@
+	python3 mk/scripts/inject_extlinux.py $@
 
 $(RAWPROGRAM_SYSTEM): $(NIXOS_SYSTEM_RAW)
 	python3 -c "\
@@ -152,7 +158,7 @@ $(RAWPROGRAM_BOOT): $(NIXOS_BOOT_IMG) $(VBMETA_OFF) $(DTBO_EMPTY)
 import os; \
 sz = os.path.getsize('$(NIXOS_BOOT_IMG)'); \
 sectors = (sz + 4095) // 4096; \
-open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''')"
+open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"nixos-boot.img\" label=\"boot_b\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x5fa06000\" start_sector=\"391782\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_b\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xa3b56000\" start_sector=\"670614\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_b\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xa3b66000\" start_sector=\"670630\" />\n</data>\n''')"
 
 flash-boot: udev $(NIXOS_BOOT_IMG) $(LOADER)
 	rm -f $(RAWPROGRAM_BOOT)
@@ -183,8 +189,12 @@ sz = os.path.getsize('$(UBOOT_BIN)'); \
 sectors = (sz + 4095) // 4096; \
 open('$@','w').write(f'''<?xml version=\"1.0\" ?>\n<data>\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"u-boot-enchilada.img\" label=\"boot_a\" num_partition_sectors=\"{sectors}\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0xc886000\" start_sector=\"51334\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"vbmeta_disabled.img\" label=\"vbmeta_a\" num_partition_sectors=\"1\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509b6000\" start_sector=\"330166\" />\n  <program SECTOR_SIZE_IN_BYTES=\"4096\" file_sector_offset=\"0\" filename=\"dtbo_empty.img\" label=\"dtbo_a\" num_partition_sectors=\"2048\" partofsingleimage=\"false\" physical_partition_number=\"4\" readbackverify=\"false\" sparse=\"false\" start_byte_hex=\"0x509c6000\" start_sector=\"330182\" />\n</data>\n''');"
 
-flash-uboot: udev $(LOADER) $(RESULTS)/rawprogram_uboot.xml
-	@echo ">>> Flash U-Boot (built from source) to boot_a — in a second terminal run: adb reboot edl"
+flash-uboot: udev $(LOADER)
+	@test -L $(RESULTS)/result-uboot || (echo "ERROR: run 'make build-uboot' first to build solderchef U-Boot"; exit 1)
+	cp -Lf $(RESULTS)/result-uboot/u-boot-enchilada.img $(UBOOT_BIN)
+	rm -f $(RESULTS)/rawprogram_uboot.xml
+	$(MAKE) $(RESULTS)/rawprogram_uboot.xml
+	@echo ">>> Flash U-Boot (solderchef, built from source) to boot_a — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_uboot.xml
 
 flash-uboot-nura: udev $(LOADER)
@@ -211,18 +221,47 @@ read-misc: udev $(LOADER) | $(RESULTS)
 	@echo ">>> misc dump saved to $(RESULTS)/lun4_misc_current.bin"
 
 fix-slot: udev $(LOADER) | $(RESULTS)
-	@test -f $(RESULTS)/misc_bootctrl.bin || (echo "ERROR: run 'python3 fix_bootslot.py' first"; exit 1)
+	@test -f $(RESULTS)/misc_bootctrl.bin || (echo "ERROR: run 'python3 mk/scripts/fix_bootslot.py' first"; exit 1)
 	@echo ">>> Fix A/B boot slot (reset slot A tries) — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) \
 	  write misc misc_bootctrl.bin
 	@echo ">>> Slot A reset: priority=15 tries=7. Next: make flash-uboot, then power on."
+
+## Read-back partitions for diagnostics ########################################
+
+read-boot-a: udev $(LOADER) | $(RESULTS)
+	@echo ">>> Read back first 200 sectors of boot_a — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) \
+	  read 4/51334+200 lun4_boot_a_readback.bin
+	@echo ">>> ANDROID! magic check (should be 41 4e 44 52 4f 49 44 21):"
+	@od -A x -t x1 -N 8 $(RESULTS)/lun4_boot_a_readback.bin
+	@echo ">>> Header dump (first 64 bytes):"
+	@od -A x -t x1 -N 64 $(RESULTS)/lun4_boot_a_readback.bin
+
+read-vbmeta-a: udev $(LOADER) | $(RESULTS)
+	@echo ">>> Read back vbmeta_a — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) \
+	  read 4/330166+1 lun4_vbmeta_a_readback.bin
+	@echo ">>> AVB0 magic + flags check:"
+	@od -A x -t x1 -N 128 $(RESULTS)/lun4_vbmeta_a_readback.bin
+
+read-partitions: read-boot-a read-vbmeta-a read-misc
+	@echo ">>> All partition reads complete. Files:"
+	@ls -lh $(RESULTS)/lun4_*.bin
+
+read-gpt: udev $(LOADER) | $(RESULTS)
+	@echo ">>> Read LUN4 GPT (first 6 sectors) — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) \
+	  read 4/0+6 lun4_gpt.bin
+	@echo ">>> Parsing partition table..."
+	@python3 mk/scripts/parse_gpt.py $(RESULTS)/lun4_gpt.bin
 
 ## Kernel update ################################################################
 
 update-kernel:
 	nix flake update sdm845-linux
 	$(MAKE) update-kernel-config
-	@printf '\033[33msdm845-linux updated. Next: make build-phosh-boot → make flash-boot → reboot\033[0m\n'
+	@printf '\033[33msdm845-linux updated. Next: make build-full-boot → make flash-boot → reboot\033[0m\n'
 	@printf '\033[31mKernel update ALWAYS requires make flash-boot (EDL) — nixos-rebuild alone cannot update boot_a.\033[0m\n'
 
 update-kernel-config:

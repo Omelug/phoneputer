@@ -1,6 +1,6 @@
 # Minimal configuration for OnePlus 6 (enchilada) NixOS Mobile.
 # Boot chain: ABL → U-Boot (boot_a) → extlinux.conf → kernel + stage-1 initrd → systemd.
-# No desktop environment — SSH access only for initial setup.
+# No desktop environment — SSH access + on-phone build base (make rebuild-phosh-on-phone).
 # system.img must stay under 4 GB (qdl v2.6 has uint32 overflow for larger files).
 
 { config, lib, pkgs, ... }:
@@ -30,11 +30,12 @@
   };
 
   nixpkgs.config.allowUnfree = true;
-  # chatty depends on libolm (deprecated Matrix E2E lib with known side-channel issues).
-  # Risk is acceptable: we use chatty for SMS (no libolm path), not Matrix E2E.
-  nixpkgs.config.permittedInsecurePackages = [ "olm-3.2.16" ];
-
   mobile.boot.boot-control.enable = false;
+
+  # Limit to filesystems actually used — prevents bcachefs-tools/btrfs-progs from
+  # being pulled into the closure (bcachefs-tools cross-build fails on aarch64, NixOS 26.11+).
+  boot.supportedFilesystems = lib.mkForce [ "ext4" "vfat" ];
+  boot.initrd.supportedFilesystems = lib.mkForce [ "ext4" "vfat" ];
 
   # mobile-nixos builds DTBs via its own kernel builder; nixpkgs device-tree module
   # is not needed and its default (kernel.buildDTBs) doesn't exist on mobile-nixos kernels.
@@ -47,17 +48,15 @@
     gadget-tool = super.gadget-tool.overrideAttrs (old: {
       cmakeFlags = (old.cmakeFlags or []) ++ [ "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ];
     });
-    # libinput 1.31.x added lua as a required dep for the quirks tool; nixpkgs packaging
-    # at this pin doesn't include it yet.
-    libinput = super.libinput.overrideAttrs (old: {
-      buildInputs = (old.buildInputs or []) ++ [ final.lua5_4 ];
-    });
+    # nixpkgs 2026-11+ added @bcachefs@ substitution to nixos-generate-config, pulling in
+    # bcachefs-tools as a build dep. Cross-compile (x86_64→aarch64) fails: bindgen needs
+    # gnu/stubs-32.h which is absent in the cross toolchain. Stub it out — we don't use bcachefs.
+    bcachefs-tools = (final.runCommand "bcachefs-tools-stub" {} "mkdir -p $out/bin && touch $out/bin/bcachefs && chmod +x $out/bin/bcachefs").overrideAttrs (_: { meta.mainProgram = "bcachefs"; });
   })];
 
   # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.
   mobile.adbd.enable = true;
   mobile.boot.stage-1.shell.shellOnFail = true;
-  mobile.boot.stage-1.tasks = [ ./tasks ];
 
   # U-Boot reads /boot/extlinux/extlinux.conf (injected into system.img at build time).
   # nixos-rebuild boot updates it on each rebuild — no EDL needed for future updates.
@@ -85,19 +84,7 @@
       ipv6 = { method = "auto"; };
     };
   };
-  networking.modemmanager.enable = true;
-  boot.kernelModules = [ "qrtr" "qrtr_smd" ];
-
-  swapDevices = [ { device = "/swapfile"; } ];
-  systemd.services."mkswap-swapfile" = {
-    path = [ pkgs.btrfs-progs ];
-    # ponytail: btrfs swapfile needs nocow; btrfs mkswapfile handles chattr+C+alloc+mkswap in one shot
-    script = lib.mkForce ''
-      if [[ ! -e /swapfile ]]; then
-        btrfs filesystem mkswapfile --size 4g /swapfile
-      fi
-    '';
-  };
+  swapDevices = [ { device = "/swapfile"; size = 4096; } ];
 
   services.avahi.enable = false;
   services.nscd.enable = false;

@@ -53,7 +53,6 @@
     systemd.services."getty@tty1".enable = false;
     systemd.services."autovt@tty1".enable = false;
 
-    # Vypnutí automatického vytváření nepotřebných VT v logindu
     services.logind.settings.Login = { NAutoVTs = 0; ReserveVT = 0; };
 
   # seatd provides /run/seatd.sock — builtin seatd in phoc can't open /dev/tty0 without root.
@@ -158,7 +157,7 @@
     gnome-screenshot          # screenshots
     nautilus                  # file manager
     #clapper                   # adaptive video player (GTK4/libadwaita)
-    #chatty                    # SMS + Matrix/XMPP messaging
+    #chatty                    # SMS + Matrix/XMPP messaging (needs: nixpkgs.config.permittedInsecurePackages = [ "olm-3.2.16" ])
     fractal                   # Matrix client (GTK4/libadwaita, adaptive)
     flare-signal              # Signal client (GTK4/libadwaita, adaptive)
     dissent                   # Discord client (GTK4/libadwaita, adaptive, formerly gtkcord4)

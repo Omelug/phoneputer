@@ -1,0 +1,30 @@
+diff --git a/devices/oneplus-enchilada/firmware/default.nix b/devices/oneplus-enchilada/firmware/default.nix
+index 55d9b45..768e893 100644
+--- a/devices/oneplus-enchilada/firmware/default.nix
++++ b/devices/oneplus-enchilada/firmware/default.nix
+@@ -1,6 +1,7 @@
+ { lib
+ , fetchFromGitLab
+ , runCommand
++, zstd
+ }:
+ 
+ let
+@@ -12,6 +13,7 @@ let
+   };
+ in runCommand "oneplus-sdm845-firmware" {
+   inherit baseFw;
++  nativeBuildInputs = [ zstd ];
+   # We make no claims that it can be redistributed.
+   meta.license = lib.licenses.unfree;
+ } ''
+@@ -20,4 +22,9 @@ in runCommand "oneplus-sdm845-firmware" {
+   chmod +w -R $out
+   rm -rf $out/lib/firmware/postmarketos
+   cp -r $baseFw/lib/firmware/postmarketos/* $out/lib/firmware
++  # sdm845-mainline/default.nix expects OnePlus/enchilada/a630_zap.mbn.zst;
++  # firmware-oneplus-sdm845 repo has oneplus6/a630_zap.mbn (different dir, no .zst)
++  mkdir -p $out/lib/firmware/qcom/sdm845/OnePlus/enchilada
++  zstd -19 $out/lib/firmware/qcom/sdm845/oneplus6/a630_zap.mbn \
++    -o $out/lib/firmware/qcom/sdm845/OnePlus/enchilada/a630_zap.mbn.zst
+ ''

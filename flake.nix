@@ -53,12 +53,26 @@
         src = mobile-nixos-next;
         patches = [
           ./patches/mobile-nixos-next-0001-kernel-builder-platform-linux-kernel-fallback.patch
+          ./patches/mobile-nixos-next-0002-sdm845-kernel-config-hostcc.patch
+          ./patches/mobile-nixos-next-0003-linux-firmware-zstd-build-platform.patch
+          ./patches/mobile-nixos-next-0004-enchilada-firmware-zap-path.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
 
       commonOverlays = [
-        (final: prev: { microhop = microhop.packages.${system}.microhop; })
+        (final: prev: {
+          microhop = (microhop.packages.${system}.microhop).overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.sccache ];
+            RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
+            SCCACHE_DIR = "/var/cache/sccache";
+            # musl static: -lc must come after -lblkid; zstd-sys must use bundled source
+            RUSTFLAGS = (old.RUSTFLAGS or "") + " -C link-arg=-lc";
+            preBuild = (old.preBuild or "") + ''
+              unset ZSTD_SYS_USE_PKG_CONFIG
+            '';
+          });
+        })
         (import "${mobile-nixos-src}/overlay/overlay.nix")
       ];
 

@@ -1,0 +1,40 @@
+From: phoneputer cross-compilation fix
+Subject: [PATCH] overlay: linux-firmware zstd variant must use build-platform zstd
+
+In cross mode (x86_64 → aarch64), super.zstd resolves to the
+aarch64 target package. nativeBuildInputs runs on the build host
+(x86_64), so invoking an aarch64 zstd binary fails with a shell
+syntax error (ELF header misread as script).
+
+Use final.buildPackages.zstd (x86_64 native) instead.
+---
+ overlay/overlay.nix | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/overlay/overlay.nix b/overlay/overlay.nix
+--- a/overlay/overlay.nix
++++ b/overlay/overlay.nix
+@@ -136,15 +136,15 @@
+         base = super.linux-firmware;
+         stripCmd = ''rm -rf $out/lib/firmware/intel $out/lib/firmware/nvidia $out/lib/firmware/mellanox $out/lib/firmware/mrvl $out/lib/firmware/amdgpu $out/lib/firmware/mediatek || true'';
+         zstdVariant = if base ? zstd then base.zstd.overrideAttrs (old: {
+-          nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ super.zstd ];
++          nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.zstd ];
+           postInstall = (old.postInstall or "") + ''
+             # Compress regular firmware files to .zst and remove originals
+             if [ -d $out/lib/firmware ]; then
+-              find $out/lib/firmware -type f ! -name '*.zst' -print0 | xargs -0 -r ${super.zstd}/bin/zstd -10 --rm --force
++              find $out/lib/firmware -type f ! -name '*.zst' -print0 | xargs -0 -r ${final.buildPackages.zstd}/bin/zstd -10 --rm --force
+             fi
+             ${stripCmd}
+           '';
+         }) else base.overrideAttrs (old: {
+-          nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ super.zstd ];
++          nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.zstd ];
+           postInstall = (old.postInstall or "") + ''
+             if [ -d $out/lib/firmware ]; then
+-              find $out/lib/firmware -type f ! -name '*.zst' -print0 | xargs -0 -r ${super.zstd}/bin/zstd -10 --rm --force
++              find $out/lib/firmware -type f ! -name '*.zst' -print0 | xargs -0 -r ${final.buildPackages.zstd}/bin/zstd -10 --rm --force
+             fi
+             ${stripCmd}
+           '';

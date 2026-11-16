@@ -30,12 +30,84 @@
 
   mobile.boot.boot-control.enable = false;
 
+  # rootfs.nix sets fileSystems."/" via lib.mkDefault on a whole attrset.
+  # Per-field mkForce override triggers "fsType has no value" eval error.
+  # Override the whole entry instead; autoResize=false avoids e2fsck on mounted root
+  # (corrupts ext4, microhop refuses mount with e2fsck exit 12 on next boot).
+  fileSystems."/" = lib.mkForce {
+    device = "/dev/disk/by-label/NIXOS_SYSTEM";
+    fsType = "ext4";
+    autoResize = false;
+  };
+  systemd.services.root-resize = {
+    description = "Online resize root ext4 to fill partition";
+    wantedBy = [ "local-fs.target" ];
+    after = [ "local-fs.target" ];
+    unitConfig.ConditionPathExists = "/dev/disk/by-label/NIXOS_SYSTEM";
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = "${pkgs.e2fsprogs}/bin/resize2fs /dev/disk/by-label/NIXOS_SYSTEM";
+  };
+
+  mobile.system.android.kernelParams = [ "console=tty0" "loglevel=7" ];
+
   # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.
   mobile.adbd.enable = true;
   mobile.boot.stage-1.shell.shellOnFail = true;
 
+  # mobile-nixos-next adbd.service assumes stage-1 Ruby task set up the USB gadget.
+  # With microhop that never runs, so we override adbd.service to do the full setup:
+  # configfs gadget → functionfs mount → start adbd → bind UDC.
+  systemd.services.adbd = lib.mkForce {
+    description = "ADB Daemon (with USB gadget setup for microhop)";
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.util-linux pkgs.kmod pkgs.adbd ];
+    script = ''
+      set -eu
+      modprobe libcomposite || true
+      mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+
+      if [ ! -d /sys/kernel/config/usb_gadget/g1 ]; then
+        mkdir /sys/kernel/config/usb_gadget/g1
+        cd /sys/kernel/config/usb_gadget/g1
+        echo 0x18D1 > idVendor
+        echo 0xD001 > idProduct
+        mkdir -p strings/0x409
+        echo "Mobile NixOS" > strings/0x409/manufacturer
+        echo "phoneputer"   > strings/0x409/product
+        echo "0123456789"   > strings/0x409/serialnumber
+        mkdir -p functions/ffs.adb
+        mkdir -p configs/c.1/strings/0x409
+        echo "adb" > configs/c.1/strings/0x409/configuration
+        ln -sf ../../functions/ffs.adb configs/c.1/adb
+      fi
+
+      mkdir -p /dev/usb-ffs/adb
+      mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb
+
+      adbd &
+      sleep 1  # wait for adbd to open functionfs endpoints
+
+      udc=$(ls /sys/class/udc | head -1)
+      echo "$udc" > /sys/kernel/config/usb_gadget/g1/UDC
+
+      wait
+    '';
+    serviceConfig.Restart = "on-failure";
+  };
+
   # mobile-nixos kernels don't expose buildDTBs; disable nixpkgs device-tree module.
   hardware.deviceTree.enable = lib.mkForce false;
+
+  # nixpkgs 2026+ compat shims for mobile-nixos-next.
+  nixpkgs.overlays = lib.mkAfter [(final: super: {
+    # gadget-tool CMakeLists.txt still uses cmake_minimum_required < 3.5 which CMake 4+ rejects.
+    gadget-tool = super.gadget-tool.overrideAttrs (old: {
+      cmakeFlags = (old.cmakeFlags or []) ++ [ "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ];
+    });
+    # nixos-generate-config pulls bcachefs-tools via @bcachefs@ substitution; cross-build fails
+    # (bindgen needs gnu/stubs-32.h, missing in cross toolchain). Stub it — we don't use bcachefs.
+    bcachefs-tools = (final.runCommand "bcachefs-tools-stub" {} "mkdir -p $out/bin && touch $out/bin/bcachefs && chmod +x $out/bin/bcachefs").overrideAttrs (_: { meta.mainProgram = "bcachefs"; });
+  })];
 
   networking.networkmanager.wifi.powersave = false;
 
@@ -73,6 +145,12 @@
   age.secrets.root-password.file = ./secrets/root-password.age;
   age.secrets.wifi-eduroam.file = ./secrets/wifi-eduroam.age;
   users.users.root.hashedPasswordFile = config.age.secrets.root-password.path;
+  users.users.nixos = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" "networkmanager" ];
+    hashedPasswordFile = config.age.secrets.root-password.path;
+    openssh.authorizedKeys.keys = config.users.users.root.openssh.authorizedKeys.keys;
+  };
   users.users.root.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMJ+P8zYk8FeA0Wx4CCztN1wbQsvewNjpcRCx8z44zl2 awdwadaw@adwadaw.cz"
     "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCm7zvj9C3V3wQfmQlriYdAqknMbEpGYTM9OUjMlBT6OP0tN0WhrXZzPXZkIxXiQr7NdT9WFaLi9Tk0vrUxG/qwwXWdOIf1OI49MzbHCqxRw8WUzQ/CoImQkiuauZZFeUulLi8Ey59X7rvhEB0AkLjEkGRIieaCuD0FX9bTH+B2rnovCbTd0z+P3bsukptrlZM8sATFCXsGvfoFKuotx15a/XSDjBw6zJKkTAoYJPz9/XrMQTlo49+hHgzrNPLI+FQrFqAQ+ecF25+rPQNwddyfDiHjst3mEKNVAWSDGpTExlPsXIXT4KEGpTnQJtWMUO1OgVkxbPA/D1jzw3vjM6MsUpXZKu/LJmVBLp2aaM8AqQa0qkkl3ko4yenraZTm0JhWXubXyNVTWV5HIChUC6OKwzKIJCY3u7XUUceSUGUg2LCuYMSAeeC+jz6Z1eRJXvY5izfIpRTGsn8DvFoPrDnZNhHYtey/dEa5mgJoaOzOl23f8HNuSK8YyulXolnWyxQkGdhLBjWRZpj6BPXx6OQbbnekLSsI3q+cvBxk0Bdur3qQ7rVYEAK5v8WGXluP3voaHRZlkLutnzsuvj+8dM5MIJa/eFqjx8ATIDDcTy1QWuWYBhwf2bdZ52AGsHJR5bl/WgzIkmri/Pj9XV4t+tsDFJgDVpzVTCIMd0kcsmykrw== nixos@torshell"

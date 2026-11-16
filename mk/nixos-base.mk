@@ -29,11 +29,20 @@ $(RESULTS):
 $(DTBO_EMPTY): | $(RESULTS)
 	python3 -c "open('$@','wb').write(bytes(2048*4096))"
 
+# Nix store files have mtime=1970 — use resolved store path as content identity.
+# Recipe runs every time but only writes the file when the path actually changed,
+# so downstream targets only rebuild when a new nix build produced a new output.
+$(RESULTS)/.system-img-id: | symlinks $(RESULTS)
+	@new=$$(readlink -f $(NIXOS_SYSTEM_IMG) 2>/dev/null); \
+	old=$$(cat $@ 2>/dev/null); \
+	[ "$$new" = "$$old" ] || echo "$$new" > $@
+
 ## Utilities ####################################################################
 
+SSH_USER ?= nixos
 ssh:
 	adb forward tcp:2222 tcp:22
-	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost
+	ssh -p 2222 -o StrictHostKeyChecking=no $(SSH_USER)@localhost
 
 usb-internet:
 	@[ -n "$(USB_IFACE)" ] || { \
@@ -91,20 +100,20 @@ init-results: | $(RESULTS)
 	@[ -L result-system-full ] && \
 	  mv result-system-full $(RESULTS)/result-system-full && \
 	  echo "  moved result-system-full → $(RESULTS)/result-system-full" || true
-	@[ -f external/OnePlus_6_OxygenOS_10.3.8.zip ] && \
-	  mkdir -p $(RESULTS)/oxygenos && \
-	  mv external/OnePlus_6_OxygenOS_10.3.8.zip $(RESULTS)/oxygenos/ && \
-	  echo "  moved OxygenOS zip → $(RESULTS)/oxygenos/" || true
-	@[ -d external/enchilada_22_J.50_210121 ] && \
-	  mkdir -p $(RESULTS)/oxygenos && \
-	  mv external/enchilada_22_J.50_210121 $(RESULTS)/oxygenos/ && \
-	  echo "  moved enchilada_22_J.50_210121 → $(RESULTS)/oxygenos/" || true
+	@for z in external/OnePlus_6_OxygenOS_10.3.8.zip external/OnePlus6Oxygen_22.J.62.zip; do \
+	  [ -f "$$z" ] && mkdir -p $(RESULTS)/oxygenos && \
+	    mv "$$z" $(RESULTS)/oxygenos/ && echo "  moved $$z → $(RESULTS)/oxygenos/" || true; \
+	done
+	@for d in external/enchilada_22_J.50_210121 external/enchilada_22_J.62; do \
+	  [ -d "$$d" ] && mkdir -p $(RESULTS)/oxygenos && \
+	    mv "$$d" $(RESULTS)/oxygenos/ && echo "  moved $$d → $(RESULTS)/oxygenos/" || true; \
+	done
 	@rm -f nixos-system.img nixos-boot.img vbmeta_disabled.img uboot.img
 	@echo "Done. Run 'make symlinks' to recreate symlinks in results/"
 
 ## Flash system (userdata) ######################################################
 
-$(NIXOS_SYSTEM_RAW): symlinks
+$(NIXOS_SYSTEM_RAW): $(RESULTS)/.system-img-id
 	@if od -A x -t x1 -N 4 $(NIXOS_SYSTEM_IMG) | grep -q "3a ff 26 ed"; then \
 	  echo "Sparse image detected, converting (~60s)..."; \
 	  simg2img $(NIXOS_SYSTEM_IMG) $@; \
@@ -134,13 +143,12 @@ $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2): $(NIXOS_SYSTEM_RAW)
 	dd if=$(NIXOS_SYSTEM_RAW) of=$(NIXOS_SYSTEM_P1) bs=4096 skip=0           count=$(SPLIT_AT) status=progress
 	dd if=$(NIXOS_SYSTEM_RAW) of=$(NIXOS_SYSTEM_P2) bs=4096 skip=$(SPLIT_AT)                   status=progress
 
-flash-system: $(LOADER)
-	rm -f $(NIXOS_SYSTEM_RAW) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2) $(RAWPROGRAM_SYSTEM)
+flash-system: udev $(LOADER)
 	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
 	@echo ">>> Flash userdata — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml
 
-flash-system-send: $(LOADER)
+flash-system-send: udev $(LOADER)
 	@test -f $(NIXOS_SYSTEM_P1) || (echo "ERROR: run 'make flash-system' first"; exit 1)
 	@test -f $(NIXOS_SYSTEM_P2) || (echo "ERROR: run 'make flash-system' first"; exit 1)
 	@test -f $(RAWPROGRAM_SYSTEM) || (echo "ERROR: run 'make flash-system' first"; exit 1)

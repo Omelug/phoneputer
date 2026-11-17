@@ -28,7 +28,7 @@
     };
   };
 
-  networking.hostName = "nixos";
+  networking.hostName = lib.mkForce "nixos";
 
   mobile.boot.boot-control.enable = false;
 

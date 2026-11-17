@@ -32,7 +32,7 @@ $(DTBO_EMPTY): | $(RESULTS)
 # Nix store files have mtime=1970 — use resolved store path as content identity.
 # Recipe runs every time but only writes the file when the path actually changed,
 # so downstream targets only rebuild when a new nix build produced a new output.
-$(RESULTS)/.system-img-id: | symlinks $(RESULTS)
+$(RESULTS)/.system-img-id: symlinks | $(RESULTS)
 	@new=$$(readlink -f $(NIXOS_SYSTEM_IMG) 2>/dev/null); \
 	old=$$(cat $@ 2>/dev/null); \
 	[ "$$new" = "$$old" ] || echo "$$new" > $@

@@ -108,6 +108,13 @@
   # WIFI_EDUROAM_PASSWORD injected from age-decrypted environmentFile at activation.
   networking.networkmanager.ensureProfiles = {
     environmentFiles = [ config.age.secrets.wifi-eduroam.path ];
+    profiles."debug-hotspot" = {
+      connection = { id = "debug-hotspot"; type = "wifi"; };
+      wifi = { mode = "infrastructure"; ssid = "NixDebug"; };
+      wifi-security = { key-mgmt = "wpa-psk"; psk = "nixtheplanet"; };
+      ipv4 = { method = "auto"; };
+      ipv6 = { method = "auto"; };
+    };
     profiles."eduroam" = {
       connection = { id = "eduroam"; type = "wifi"; auth-retries = "0"; };
       wifi = { mode = "infrastructure"; ssid = "eduroam"; cloned-mac-address = "permanent"; };

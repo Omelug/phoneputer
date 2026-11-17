@@ -151,6 +151,21 @@ flash-system: udev $(LOADER)
 	@echo ">>> Flash userdata — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml
 
+## Flash system + read back GDT in ONE EDL session (before power reset) to isolate flash vs boot corruption
+RAWPROGRAM_POSTFLASH_READ := $(RESULTS)/rawprogram_postflash_read.xml
+
+$(RAWPROGRAM_POSTFLASH_READ): | $(RESULTS)
+	printf '<?xml version="1.0" ?>\n<data>\n  <read SECTOR_SIZE_IN_BYTES="4096" num_partition_sectors="2" physical_partition_number="0" start_sector="$(USERDATA_START)" filename="lun0_postflash.bin"/>\n</data>\n' > $@
+
+flash-verify-system: udev $(LOADER) $(RAWPROGRAM_POSTFLASH_READ)
+	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
+	@echo ">>> Flash + GDT readback in one session — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml $(RAWPROGRAM_POSTFLASH_READ)
+	@echo ">>> GDT check (BEFORE first boot):"
+	@python3 mk/scripts/verify_system_hdr.py $(RESULTS)/lun0_postflash.bin && \
+	  echo "OK — corruption happens at BOOT (not flash)" || \
+	  echo "CORRUPTED at flash time — qdl write bug"
+
 flash-system-send: udev $(LOADER)
 	@test -f $(NIXOS_SYSTEM_P1) || (echo "ERROR: run 'make flash-system' first"; exit 1)
 	@test -f $(NIXOS_SYSTEM_P2) || (echo "ERROR: run 'make flash-system' first"; exit 1)

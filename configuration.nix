@@ -28,6 +28,8 @@
     };
   };
 
+  networking.hostName = "nixos";
+
   mobile.boot.boot-control.enable = false;
 
   # growfs-root.service corrupts group bitmap on first boot (see debug_road.md)

@@ -30,23 +30,15 @@
 
   mobile.boot.boot-control.enable = false;
 
-  # rootfs.nix sets fileSystems."/" via lib.mkDefault on a whole attrset.
-  # Per-field mkForce override triggers "fsType has no value" eval error.
-  # Override the whole entry instead; autoResize=false avoids e2fsck on mounted root
-  # (corrupts ext4, microhop refuses mount with e2fsck exit 12 on next boot).
+  # growfs-root.service corrupts group bitmap on first boot (see debug_road.md)
+  # lib.mkDefault on whole attrset in rootfs.nix blocks field-level override → must mkForce entire entry
+  boot.growPartition = false;
   fileSystems."/" = lib.mkForce {
     device = "/dev/disk/by-label/NIXOS_SYSTEM";
     fsType = "ext4";
     autoResize = false;
   };
-  systemd.services.root-resize = {
-    description = "Online resize root ext4 to fill partition";
-    wantedBy = [ "local-fs.target" ];
-    after = [ "local-fs.target" ];
-    unitConfig.ConditionPathExists = "/dev/disk/by-label/NIXOS_SYSTEM";
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-    script = "${pkgs.e2fsprogs}/bin/resize2fs /dev/disk/by-label/NIXOS_SYSTEM";
-  };
+
 
   mobile.system.android.kernelParams = [ "console=tty0" "loglevel=7" ];
 
@@ -131,7 +123,7 @@
       ipv6 = { method = "auto"; };
     };
   };
-  swapDevices = [ { device = "/swapfile"; size = 4096; } ];
+  swapDevices = [];
 
   services.avahi.enable = false;
   services.nscd.enable = false;

@@ -94,12 +94,20 @@
   (phosh PAM stack je minimální, bez loginuid/lastlog; startSession přidá pam_systemd pro logind)
 - Viz: phosh.nix (systemd.services.phosh.serviceConfig.PAMName = lib.mkForce "phosh")
 
-### ext4 emergency_ro po growfs-root.service
-- Symptom: `/nix/var/nix/db/big-lock`: Read-only file system; nix-daemon.socket failed
-- Příčina: `systemd-growfs-root.service` a `growpart.service` zkompromitovaly group bitmap → ext4 remount ro
-- Řešení (trvalé): `boot.growPartition = false` v phosh.nix
-- Akutní oprava: `e2fsck -f -y /dev/sda17` (na živém fs — risky, ale fungovalo), pak reboot
-- VAROVÁNÍ: e2fsck na živém fs může smazat symlinky v /tmp a způsobit CrashDump při dalším rebootu — zvážit zda to stojí za to
+### ext4 group bitmap korupce po každém bootu — group0 bitmap block: 541673029 CORRUPTED
+- Symptom: `make verify-system` → `group0 bitmap block: 541673029  CORRUPTED` po každém bootu
+  Nebo: `ext4_check_description: Block bitmap for group 0 not in group` v dmesg, failed to mount /sysroot
+- Příčina: `systemd-growfs-root.service` (z `autoResize = true` v rootfs.nix) + `growpart.service`
+  (z `boot.growPartition`) zkompromitovaly group bitmap block při prvním bootu
+  rootfs.nix (mobile-nixos-next) nastavuje `autoResize = true` via `lib.mkDefault`
+  → spustí resize2fs na / při každém prvním bootu → poruší ext4 GDT block 1
+- Řešení (trvalé, do configuration.nix): 
+  `boot.growPartition = false;`
+  `fileSystems."/".autoResize = false;`
+  (NE `lib.mkForce` na celý attrset — způsobí "fsType has no value" eval error)
+- Lokální soubory (raw.img, p1.img) jsou správné (bitmap=137 OK); korupce vzniká za bootu
+- Acutní oprava: `e2fsck -f -y /dev/sda17` (na živém fs — risky, ale fungovalo), pak reboot
+- VAROVÁNÍ: e2fsck na živém fs může smazat symlinky v /tmp a způsobit CrashDump při dalším rebootu
 - Po rebootu z CrashDump: force-reboot (15s power), pak normální boot
 
 ### Adreno GPU / a630_zap.mbn nenalezen v initrd

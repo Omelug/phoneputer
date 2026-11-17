@@ -196,6 +196,14 @@ read-vbmeta-a: udev $(LOADER) | $(RESULTS)
 	@echo ">>> AVB0 magic + flags check:"
 	@od -A x -t x1 -N 128 $(RESULTS)/lun4_vbmeta_a_readback.bin
 
+## Verify first 2 blocks of flashed system (LUN0, sector USERDATA_START+1 = BGDT).
+## Group 0 bitmap block must be 137; anything else = flash corruption.
+verify-system: udev $(LOADER) | $(RESULTS)
+	@echo ">>> Reading system BGDT block from device — in a second terminal run: adb reboot edl"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) \
+	  read 0/$(USERDATA_START)+2 lun0_system_hdr.bin
+	@python3 mk/scripts/verify_system_hdr.py $(RESULTS)/lun0_system_hdr.bin
+
 read-partitions: read-boot-a read-vbmeta-a
 	@echo ">>> All partition reads complete. Files:"
 	@ls -lh $(RESULTS)/lun4_*.bin

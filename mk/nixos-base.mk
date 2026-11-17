@@ -160,7 +160,7 @@ $(RAWPROGRAM_POSTFLASH_READ): | $(RESULTS)
 flash-verify-system: udev $(LOADER) $(RAWPROGRAM_POSTFLASH_READ)
 	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
 	@echo ">>> Flash + GDT readback in one session — in a second terminal run: adb reboot edl"
-	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml $(RAWPROGRAM_POSTFLASH_READ)
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml rawprogram_postflash_read.xml
 	@echo ">>> GDT check (BEFORE first boot):"
 	@python3 mk/scripts/verify_system_hdr.py $(RESULTS)/lun0_postflash.bin && \
 	  echo "OK — corruption happens at BOOT (not flash)" || \

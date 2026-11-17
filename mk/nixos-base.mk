@@ -144,6 +144,9 @@ $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2): $(NIXOS_SYSTEM_RAW)
 	dd if=$(NIXOS_SYSTEM_RAW) of=$(NIXOS_SYSTEM_P2) bs=4096 skip=$(SPLIT_AT)                   status=progress
 
 flash-system: udev $(LOADER)
+	@git diff --quiet HEAD || { echo "WARNING: uncommitted changes detected — Nix builds from git commits, not staged files."; \
+	  echo "         Run 'git commit' before 'make build' or you will flash a stale image."; \
+	  echo "         Press Ctrl+C to abort, or wait 5s to continue anyway..."; sleep 5; }
 	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
 	@echo ">>> Flash userdata — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml

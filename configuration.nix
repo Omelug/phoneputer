@@ -161,6 +161,7 @@
     };
   };
 
+  networking.networkmanager.enable = true;
   networking.dhcpcd.enable = false;
   networking.interfaces.usb0.ipv4.addresses = [{ address = "10.66.0.2"; prefixLength = 24; }];
 

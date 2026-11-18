@@ -137,6 +137,8 @@
     };
   };
 
+  networking.dhcpcd.enable = false;
+
   networking.networkmanager.wifi.powersave = false;
 
   # WIFI_EDUROAM_PASSWORD injected from age-decrypted environmentFile at activation.

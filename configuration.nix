@@ -52,21 +52,23 @@
   # With microhop that never runs, so we override adbd.service to do the full setup:
   # configfs gadget → functionfs mount → start adbd → bind UDC.
   systemd.services.boot-debug-dump = {
-    description = "Dump boot debug info to /boot/debug.txt";
+    description = "Dump boot debug info to ext4 boot block (bytes 0-1023, safe)";
     wantedBy = [ "multi-user.target" ];
-    after = [ "local-fs.target" ];
+    after = [ "local-fs.target" "adbd.service" "NetworkManager.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      # ponytail: ext4 boot block (bytes 0-1023) is unused by ext4 — safe to write debug here.
+      # Read back via: make verify-system → strings results/lun0_system_hdr.bin | head -40
       ExecStart = pkgs.writeShellScript "boot-debug-dump" ''
-        exec > /boot/debug.txt 2>&1
-        echo "=== udc ===" && ls /sys/class/udc/ || true
-        echo "=== lsmod usb ===" && ${pkgs.kmod}/bin/lsmod | grep -iE "usb|dwc|composite" || true
-        echo "=== dmesg usb ===" && dmesg | grep -iE "usb|dwc3|gadget|udc" || true
-        echo "=== adbd status ===" && systemctl status adbd --no-pager || true
-        echo "=== modules-dep ===" && ls /run/modules/lib/modules/ || true
-        echo "=== wlan ===" && ip link show || true
-        echo "=== nm ===" && systemctl status NetworkManager --no-pager || true
+        {
+          echo "udc=$(ls /sys/class/udc/ 2>&1)"
+          echo "lsmod=$(${pkgs.kmod}/bin/lsmod | grep -iE 'usb|dwc|composite|ath10k' | tr '\n' '|')"
+          echo "adbd=$(systemctl is-active adbd)"
+          echo "wlan=$(ip link show wlan0 2>&1 | head -1)"
+          echo "nm=$(systemctl is-active NetworkManager)"
+          echo "modules=$(ls /run/modules/lib/modules/ 2>/dev/null | head -1)"
+        } | dd of=/dev/disk/by-label/NIXOS_SYSTEM bs=1 count=900 conv=notrunc 2>/dev/null
       '';
     };
   };

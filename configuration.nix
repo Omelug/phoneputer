@@ -103,6 +103,8 @@
     bcachefs-tools = (final.runCommand "bcachefs-tools-stub" {} "mkdir -p $out/bin && touch $out/bin/bcachefs && chmod +x $out/bin/bcachefs").overrideAttrs (_: { meta.mainProgram = "bcachefs"; });
   })];
 
+  boot.kernelModules = [ "ath10k_snoc" ];
+
   networking.networkmanager.wifi.powersave = false;
 
   # WIFI_EDUROAM_PASSWORD injected from age-decrypted environmentFile at activation.

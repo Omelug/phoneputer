@@ -226,7 +226,7 @@
   users.users.nixos = {
     isNormalUser = true;
     extraGroups = [ "wheel" "networkmanager" ];
-    hashedPasswordFile = config.age.secrets.root-password.path;
+    hashedPasswordFile = lib.mkDefault config.age.secrets.root-password.path;
     openssh.authorizedKeys.keys = config.users.users.root.openssh.authorizedKeys.keys;
   };
   users.users.root.openssh.authorizedKeys.keys = [

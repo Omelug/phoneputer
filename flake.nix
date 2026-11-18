@@ -56,6 +56,7 @@
           ./patches/mobile-nixos-next-0002-sdm845-kernel-config-hostcc.patch
           ./patches/mobile-nixos-next-0003-linux-firmware-zstd-build-platform.patch
           ./patches/mobile-nixos-next-0004-enchilada-firmware-zap-path.patch
+          ./patches/mobile-nixos-next-0005-sdm845-kernel-usb-rndis.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";

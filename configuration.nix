@@ -103,7 +103,39 @@
     bcachefs-tools = (final.runCommand "bcachefs-tools-stub" {} "mkdir -p $out/bin && touch $out/bin/bcachefs && chmod +x $out/bin/bcachefs").overrideAttrs (_: { meta.mainProgram = "bcachefs"; });
   })];
 
-  boot.kernelModules = [ "ath10k_snoc" ];
+  systemd.services.generate-modules-dep = {
+    description = "Generate modules.dep in tmpfs (missing from kernel build)";
+    wantedBy = [ "sysinit.target" ];
+    before = [ "sysinit.target" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "gen-modules-dep" ''
+        kver=$(uname -r)
+        src=/run/booted-system/kernel-modules/lib/modules/$kver
+        dst=/run/modules/lib/modules/$kver
+        mkdir -p "$dst"
+        ln -sf "$src/kernel" "$dst/kernel"
+        for f in "$src"/modules.*; do cp "$f" "$dst/"; done
+        ${pkgs.kmod}/bin/depmod -b /run/modules "$kver"
+      '';
+    };
+  };
+
+  systemd.services.load-wifi-module = {
+    description = "Load ath10k_snoc WiFi module";
+    wantedBy = [ "network-pre.target" ];
+    before = [ "network-pre.target" ];
+    after = [ "generate-modules-dep.service" ];
+    requires = [ "generate-modules-dep.service" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${pkgs.kmod}/bin/modprobe --dirname /run/modules ath10k_snoc";
+    };
+  };
 
   networking.networkmanager.wifi.powersave = false;
 

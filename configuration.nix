@@ -51,6 +51,26 @@
   # mobile-nixos-next adbd.service assumes stage-1 Ruby task set up the USB gadget.
   # With microhop that never runs, so we override adbd.service to do the full setup:
   # configfs gadget → functionfs mount → start adbd → bind UDC.
+  systemd.services.boot-debug-dump = {
+    description = "Dump boot debug info to /boot/debug.txt";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "local-fs.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "boot-debug-dump" ''
+        exec > /boot/debug.txt 2>&1
+        echo "=== udc ===" && ls /sys/class/udc/ || true
+        echo "=== lsmod usb ===" && ${pkgs.kmod}/bin/lsmod | grep -iE "usb|dwc|composite" || true
+        echo "=== dmesg usb ===" && dmesg | grep -iE "usb|dwc3|gadget|udc" || true
+        echo "=== adbd status ===" && systemctl status adbd --no-pager || true
+        echo "=== modules-dep ===" && ls /run/modules/lib/modules/ || true
+        echo "=== wlan ===" && ip link show || true
+        echo "=== nm ===" && systemctl status NetworkManager --no-pager || true
+      '';
+    };
+  };
+
   systemd.services.adbd = lib.mkForce {
     description = "ADB Daemon (with USB gadget setup for microhop)";
     wantedBy = [ "multi-user.target" ];

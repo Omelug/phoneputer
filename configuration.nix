@@ -70,9 +70,11 @@
         echo "phoneputer"   > strings/0x409/product
         echo "0123456789"   > strings/0x409/serialnumber
         mkdir -p functions/ffs.adb
+        mkdir -p functions/rndis.usb0
         mkdir -p configs/c.1/strings/0x409
-        echo "adb" > configs/c.1/strings/0x409/configuration
-        ln -sf ../../functions/ffs.adb configs/c.1/adb
+        echo "adb+rndis" > configs/c.1/strings/0x409/configuration
+        ln -sf ../../functions/ffs.adb   configs/c.1/adb
+        ln -sf ../../functions/rndis.usb0 configs/c.1/rndis
       fi
 
       mkdir -p /dev/usb-ffs/adb
@@ -138,6 +140,7 @@
   };
 
   networking.dhcpcd.enable = false;
+  networking.interfaces.usb0.ipv4.addresses = [{ address = "10.66.0.2"; prefixLength = 24; }];
 
   networking.networkmanager.wifi.powersave = false;
 

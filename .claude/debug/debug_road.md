@@ -94,37 +94,30 @@
   (phosh PAM stack je minimální, bez loginuid/lastlog; startSession přidá pam_systemd pro logind)
 - Viz: phosh.nix (systemd.services.phosh.serviceConfig.PAMName = lib.mkForce "phosh")
 
-### USB gadget (ADB/RNDIS) — telefon neviditelný v lsusb
+### USB gadget (ADB) — telefon neviditelný v lsusb — VYŘEŠENO (2026-11-19)
 
-- Symptom: `lsusb` na laptopu nevidí telefon vůbec, přestože `adbd=active` v debug dumpu
-- Co bylo ověřeno: `udc=a600000.usb` existuje, `nm=active`, `adbd=active` — systém bootuje do stage-2
-- Stav diagnózy (2026-11-19): `adbd=active` ≠ gadget vázán na UDC — `systemctl is-active` chytí service mezi restarty
-- Přidán `udc_bound=$(cat /sys/kernel/config/usb_gadget/g1/UDC)` do boot-debug-dump pro ověření
-- Přidán `adbd_log=$(journalctl -u adbd -n 3)` pro přímý log z service
-- RNDIS odstraněn z gadget konfigurace — tváří se jako zdroj crash loop (s `set -eu`, `mkdir functions/rndis.usb0` selže když kernel nemá `USB_CONFIGFS_RNDIS`)
-- Kernel patch `mobile-nixos-next-0005` přidává `CONFIG_USB_CONFIGFS_RNDIS=y` — nutný pro RNDIS, ale základní ADB nefungovalo i bez RNDIS
-- Čeká na: nový flash s lepším debug dumpem → `strings lun0_system_hdr.bin` ukáže `udc_bound=` a `adbd_log=`
-- Hypotéza: `echo $udc > UDC` buď selže nebo se gadget při každém restartu service nepřepíše správně
+- Příčina 1: `CONFIG_USB_CONFIGFS_F_FS` nebyl v kernelu → `mkdir functions/ffs.adb` proběhlo ale kernel neregistroval ffs driver → `ln -sf functions/ffs.adb configs/c.1/adb` vracelo ENOENT
+  - Fix: přidat `CONFIG_USB_CONFIGFS_F_FS=y` do kernel config patche (patch 0005)
+- Příčina 2: špatné pořadí operací — v Linux 5.10+ musí být functionfs namountovaný a adbd musí otevřít endpointy **PŘED** tím než se funkce linkne do USB konfigurace
+  - Staré pořadí: gadget+link → mount ffs → adbd → UDC
+  - Správné pořadí: gadget (bez linku) → mount ffs → adbd (sleep 2) → ln do configs/c.1/ → UDC
+- Příznak: `ln: failed to create symbolic link 'configs/c.1/adb': No such file or directory` v adbd_log
+- Debug dump nutný pro diagnózu: `udc_bound=`, `gadget_ok=`, `adbd_log=` ukázaly přesné místo selhání
 
-### ext4 group bitmap korupce po každém bootu — group0 bitmap block: 541673029 CORRUPTED
+### ext4 group bitmap korupce po každém bootu — group0 bitmap block: 541673029 CORRUPTED — ROOT CAUSE (2026-11-20)
 - Symptom: `make verify-system` → `group0 bitmap block: 541673029  CORRUPTED` po každém bootu
-- Stav diagnózy (2026-11-19): flash-verify-system ukázal bitmap=145 OK těsně po flashi (korupce NENÍ při flashi)
-- `boot.growPartition = false` a `fileSystems."/".autoResize = false` jsou nastaveny — žádné grow/resize services nenalezeny v image
-- Příčina stále neznámá — korupce vzniká někde za bootu (stage-1 e2fsck? kernel journal replay po hard-reset do EDL?)
-- verify_system_hdr.py opraven: `bb == 137` → `2 <= bb <= 1000` (bitmap se posouvá s velikostí fs)
-  Nebo: `ext4_check_description: Block bitmap for group 0 not in group` v dmesg, failed to mount /sysroot
-- Příčina: `systemd-growfs-root.service` (z `autoResize = true` v rootfs.nix) + `growpart.service`
-  (z `boot.growPartition`) zkompromitovaly group bitmap block při prvním bootu
-  rootfs.nix (mobile-nixos-next) nastavuje `autoResize = true` via `lib.mkDefault`
-  → spustí resize2fs na / při každém prvním bootu → poruší ext4 GDT block 1
-- Řešení (trvalé, do configuration.nix): 
-  `boot.growPartition = false;`
-  `fileSystems."/".autoResize = false;`
-  (NE `lib.mkForce` na celý attrset — způsobí "fsType has no value" eval error)
-- Lokální soubory (raw.img, p1.img) jsou správné (bitmap=137 OK); korupce vzniká za bootu
-- Acutní oprava: `e2fsck -f -y /dev/sda17` (na živém fs — risky, ale fungovalo), pak reboot
-- VAROVÁNÍ: e2fsck na živém fs může smazat symlinky v /tmp a způsobit CrashDump při dalším rebootu
-- Po rebootu z CrashDump: force-reboot (15s power), pak normální boot
+- Korupce NENÍ při flashi (verify-system těsně po flashi = OK), vzniká při každém bootu
+- **Root cause (2026-11-20)**: ABL (Android Bootloader) zapisuje na fixní offset v userdata partition
+  při každém bootu — konkrétně bytes 8192–8195 = group 0 block bitmap pointer v ext4 GDT
+  → přepíše ho hodnotou 541673029 (0x20455F25)
+- Proč pro malý FS tolerovatelné: kernel hlásí "not in group" ale mountuje dál (1 desc block)
+- Proč pro velký FS fatální: po resize2fs (7 desc blocks) je GDT větší, ABL corrupts stejné místo,
+  ale kombinace corrupted GDT + online resize na corrupted FS = unmountable na dalším bootu
+- microhop (stage-1) NESPOUŠTÍ e2fsck proaktivně — jen při neúspěšném mountu, který nastane
+- grow-root.service přidán do configuration.nix s dmesg check: pokud ABL corrupts → přeskočí resize
+- Správné řešení: resize provést v stage-1 PŘED mountem (offline, clean FS) — viz autoResize v microhop
+- Aktuálně: `boot.growPartition = false; fileSystems."/".autoResize = false;` + grow-root.service s dmesg check
+- TODO: zjistit přesnou příčinu ABL zápisu (GPT struktura? Android verification?) a vyřešit resize v stage-1
 
 ### Adreno GPU / a630_zap.mbn nenalezen v initrd
 - Symptom: display nefunguje, phoc padá

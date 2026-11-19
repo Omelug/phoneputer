@@ -30,8 +30,6 @@
 
   networking.hostName = lib.mkForce "nixos";
 
-  mobile.boot.boot-control.enable = false;
-
   # growfs-root.service corrupts group bitmap on first boot (see debug_road.md)
   # lib.mkDefault on whole attrset in rootfs.nix blocks field-level override → must mkForce entire entry
   boot.growPartition = false;
@@ -39,6 +37,31 @@
     device = "/dev/disk/by-label/NIXOS_SYSTEM";
     fsType = "ext4";
     autoResize = false;
+  };
+
+  # ponytail: safe first-boot resize — skips if fs already fills partition (idempotent)
+  # autoResize disabled above because growfs-root corrupts GDT; this runs after clean flash only
+  systemd.services.grow-root = {
+    description = "Grow root ext4 to fill partition (first boot only)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "local-fs.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "grow-root" ''
+        dev=/dev/disk/by-label/NIXOS_SYSTEM
+        # Abort if ext4 GDT is corrupted — resize2fs on corrupted FS makes second boot fail
+        if dmesg | grep -q 'group descriptors corrupted'; then
+          echo "grow-root: GDT corrupted detected in dmesg, skipping resize (see debug_road.md)" >&2
+          exit 0
+        fi
+        fs_blocks=$(${pkgs.e2fsprogs}/bin/tune2fs -l "$dev" | ${pkgs.gawk}/bin/awk '/^Block count/{print $3}')
+        part_512=$(${pkgs.util-linux}/bin/blockdev --getsz "$dev")
+        part_blocks=$((part_512 / 8))
+        [ "$fs_blocks" -ge "$((part_blocks - 1024))" ] && exit 0
+        ${pkgs.e2fsprogs}/bin/resize2fs "$dev"
+      '';
+    };
   };
 
 
@@ -95,18 +118,22 @@
       echo "Mobile NixOS" > strings/0x409/manufacturer
       echo "phoneputer"   > strings/0x409/product
       echo "0123456789"   > strings/0x409/serialnumber
-      [ -d functions/ffs.adb ] || mkdir functions/ffs.adb
+      [ -d functions/ffs.adb ]    || mkdir functions/ffs.adb
+      [ -d functions/rndis.usb0 ] || mkdir functions/rndis.usb0
       mkdir -p configs/c.1/strings/0x409
-      echo "adb" > configs/c.1/strings/0x409/configuration
+      echo "adb+rndis" > configs/c.1/strings/0x409/configuration
 
-      # Mount functionfs and start adbd BEFORE linking function to config
+      # RNDIS has no endpoint-open requirement — link immediately
+      [ -L configs/c.1/rndis ] || ln -sf /sys/kernel/config/usb_gadget/g1/functions/rndis.usb0 configs/c.1/rndis
+
+      # Mount functionfs and start adbd BEFORE linking ffs to config (Linux 5.10+ requirement)
       mkdir -p /dev/usb-ffs/adb
       mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb
 
       adbd &
       sleep 2  # wait for adbd to open functionfs endpoints
 
-      # Now link function to config and bind UDC
+      # Link ffs AFTER adbd opens endpoints
       [ -L configs/c.1/adb ] || ln -sf /sys/kernel/config/usb_gadget/g1/functions/ffs.adb configs/c.1/adb
       udc=$(ls /sys/class/udc | head -1)
       [ -z "$(cat UDC 2>/dev/null)" ] && echo "$udc" > UDC || true
@@ -258,6 +285,7 @@
     curl
     git
     iw
+    rsync
   ];
 
   services.udev.extraRules = ''

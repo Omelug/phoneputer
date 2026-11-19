@@ -1,6 +1,6 @@
 ## NixOS full variant (phoneputer-full): Phosh mobile desktop.
 
-.PHONY: build-full build-full-boot deploy-full deploy-switch-full \
+.PHONY: build-full build-full-boot deploy-full deploy-full-kernel deploy-switch-full \
         rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi
 
 build-full: | $(RESULTS)
@@ -25,7 +25,27 @@ deploy-full: | $(RESULTS)
 	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
-	@printf '\033[31mIf kernel changed: boot.img in boot_a is STALE. Run: make flash-boot (EDL required)\033[0m\n'
+	@printf '\033[33mIf kernel changed: run make deploy-full-kernel to also update boot_a\033[0m\n'
+
+# Builds system + boot.img on laptop, copies both to phone, writes boot.img to boot_a via dd.
+# No EDL required — boot_a is writable from NixOS (/dev/disk/by-partlabel/boot_a).
+deploy-full-kernel: | $(RESULTS)
+	nix build --impure \
+		'.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+		--out-link $(RESULT_SYSTEM_FULL)
+	nix build --impure \
+		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg' \
+		--out-link $(RESULTS)/result-boot-full
+	adb forward tcp:2222 tcp:22
+	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_FULL)) && \
+	BOOT=$$(readlink -f $(RESULTS)/result-boot-full) && \
+	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
+	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot" && \
+	scp -P 2222 -o StrictHostKeyChecking=no $$BOOT/boot.img root@localhost:/tmp/boot.img && \
+	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		"dd if=/tmp/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && rm /tmp/boot.img"
+	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch-full: | $(RESULTS)
 	nix build --impure '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
@@ -43,7 +63,7 @@ rebuild-full-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --builders "" --impure -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --builders "" --impure --option sandbox false -L'
 	@printf '\033[33mRun: adb shell reboot   (then make flash-boot if kernel changed)\033[0m\n'
 
 rebuild-full-detach:
@@ -65,4 +85,4 @@ rebuild-full-wifi:
 		--exclude='*.img' --exclude='*.xml' \
 		. root@$(PHONE_IP):/root/phoneputer/
 	ssh -t root@$(PHONE_IP) \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-full --builders "" --impure -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-full --builders "" --impure --option sandbox false -L'

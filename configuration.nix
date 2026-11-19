@@ -63,9 +63,11 @@
       ExecStart = pkgs.writeShellScript "boot-debug-dump" ''
         {
           echo "udc=$(ls /sys/class/udc/ 2>&1)"
-          echo "lsmod=$(${pkgs.kmod}/bin/lsmod | grep -iE 'usb|dwc|composite|ath10k' | tr '\n' '|')"
+          echo "udc_bound=$(cat /sys/kernel/config/usb_gadget/g1/UDC 2>&1)"
+          echo "gadget_ok=$(ls /sys/kernel/config/usb_gadget/g1/configs/c.1/ 2>&1 | tr '\n' '|')"
+          echo "lsmod=$(${pkgs.kmod}/bin/lsmod | grep -iE 'composite|libcomp' | tr '\n' '|')"
           echo "adbd=$(systemctl is-active adbd)"
-          echo "wlan=$(ip link show wlan0 2>&1 | head -1)"
+          echo "adbd_log=$(journalctl -u adbd -n 3 --no-pager 2>&1 | tr '\n' '|')"
           echo "nm=$(systemctl is-active NetworkManager)"
           echo "modules=$(ls /run/modules/lib/modules/ 2>/dev/null | head -1)"
         } | dd of=/dev/disk/by-label/NIXOS_SYSTEM bs=1 count=900 conv=notrunc 2>/dev/null
@@ -82,22 +84,20 @@
       modprobe libcomposite || true
       mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 
-      if [ ! -d /sys/kernel/config/usb_gadget/g1 ]; then
-        mkdir /sys/kernel/config/usb_gadget/g1
-        cd /sys/kernel/config/usb_gadget/g1
-        echo 0x18D1 > idVendor
-        echo 0xD001 > idProduct
-        mkdir -p strings/0x409
-        echo "Mobile NixOS" > strings/0x409/manufacturer
-        echo "phoneputer"   > strings/0x409/product
-        echo "0123456789"   > strings/0x409/serialnumber
-        mkdir -p functions/ffs.adb
-        mkdir -p functions/rndis.usb0
-        mkdir -p configs/c.1/strings/0x409
-        echo "adb+rndis" > configs/c.1/strings/0x409/configuration
-        ln -sf ../../functions/ffs.adb    configs/c.1/adb
-        ln -sf ../../functions/rndis.usb0 configs/c.1/rndis
-      fi
+      # Idempotent gadget setup — handle partial state from previous crash
+      G=/sys/kernel/config/usb_gadget/g1
+      [ -d "$G" ] || mkdir "$G"
+      cd "$G"
+      echo 0x18D1 > idVendor
+      echo 0xD001 > idProduct
+      mkdir -p strings/0x409
+      echo "Mobile NixOS" > strings/0x409/manufacturer
+      echo "phoneputer"   > strings/0x409/product
+      echo "0123456789"   > strings/0x409/serialnumber
+      [ -d functions/ffs.adb ] || mkdir -p functions/ffs.adb
+      mkdir -p configs/c.1/strings/0x409
+      echo "adb" > configs/c.1/strings/0x409/configuration
+      [ -L configs/c.1/adb ] || ln -sf ../../functions/ffs.adb configs/c.1/adb
 
       mkdir -p /dev/usb-ffs/adb
       mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb
@@ -106,7 +106,7 @@
       sleep 1  # wait for adbd to open functionfs endpoints
 
       udc=$(ls /sys/class/udc | head -1)
-      echo "$udc" > /sys/kernel/config/usb_gadget/g1/UDC
+      [ -z "$(cat UDC 2>/dev/null)" ] && echo "$udc" > UDC || true
 
       wait
     '';

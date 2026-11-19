@@ -94,8 +94,24 @@
   (phosh PAM stack je minimální, bez loginuid/lastlog; startSession přidá pam_systemd pro logind)
 - Viz: phosh.nix (systemd.services.phosh.serviceConfig.PAMName = lib.mkForce "phosh")
 
+### USB gadget (ADB/RNDIS) — telefon neviditelný v lsusb
+
+- Symptom: `lsusb` na laptopu nevidí telefon vůbec, přestože `adbd=active` v debug dumpu
+- Co bylo ověřeno: `udc=a600000.usb` existuje, `nm=active`, `adbd=active` — systém bootuje do stage-2
+- Stav diagnózy (2026-11-19): `adbd=active` ≠ gadget vázán na UDC — `systemctl is-active` chytí service mezi restarty
+- Přidán `udc_bound=$(cat /sys/kernel/config/usb_gadget/g1/UDC)` do boot-debug-dump pro ověření
+- Přidán `adbd_log=$(journalctl -u adbd -n 3)` pro přímý log z service
+- RNDIS odstraněn z gadget konfigurace — tváří se jako zdroj crash loop (s `set -eu`, `mkdir functions/rndis.usb0` selže když kernel nemá `USB_CONFIGFS_RNDIS`)
+- Kernel patch `mobile-nixos-next-0005` přidává `CONFIG_USB_CONFIGFS_RNDIS=y` — nutný pro RNDIS, ale základní ADB nefungovalo i bez RNDIS
+- Čeká na: nový flash s lepším debug dumpem → `strings lun0_system_hdr.bin` ukáže `udc_bound=` a `adbd_log=`
+- Hypotéza: `echo $udc > UDC` buď selže nebo se gadget při každém restartu service nepřepíše správně
+
 ### ext4 group bitmap korupce po každém bootu — group0 bitmap block: 541673029 CORRUPTED
 - Symptom: `make verify-system` → `group0 bitmap block: 541673029  CORRUPTED` po každém bootu
+- Stav diagnózy (2026-11-19): flash-verify-system ukázal bitmap=145 OK těsně po flashi (korupce NENÍ při flashi)
+- `boot.growPartition = false` a `fileSystems."/".autoResize = false` jsou nastaveny — žádné grow/resize services nenalezeny v image
+- Příčina stále neznámá — korupce vzniká někde za bootu (stage-1 e2fsck? kernel journal replay po hard-reset do EDL?)
+- verify_system_hdr.py opraven: `bb == 137` → `2 <= bb <= 1000` (bitmap se posouvá s velikostí fs)
   Nebo: `ext4_check_description: Block bitmap for group 0 not in group` v dmesg, failed to mount /sysroot
 - Příčina: `systemd-growfs-root.service` (z `autoResize = true` v rootfs.nix) + `growpart.service`
   (z `boot.growPartition`) zkompromitovaly group bitmap block při prvním bootu

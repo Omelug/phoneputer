@@ -84,7 +84,8 @@
       modprobe libcomposite || true
       mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 
-      # Idempotent gadget setup — handle partial state from previous crash
+      # Linux 5.10+: ffs function must be linked to config AFTER adbd opens endpoints.
+      # Order: gadget setup → mount functionfs → start adbd → link to config → bind UDC
       G=/sys/kernel/config/usb_gadget/g1
       [ -d "$G" ] || mkdir "$G"
       cd "$G"
@@ -94,17 +95,19 @@
       echo "Mobile NixOS" > strings/0x409/manufacturer
       echo "phoneputer"   > strings/0x409/product
       echo "0123456789"   > strings/0x409/serialnumber
-      [ -d functions/ffs.adb ] || mkdir -p functions/ffs.adb
+      [ -d functions/ffs.adb ] || mkdir functions/ffs.adb
       mkdir -p configs/c.1/strings/0x409
       echo "adb" > configs/c.1/strings/0x409/configuration
-      [ -L configs/c.1/adb ] || ln -sf ../../functions/ffs.adb configs/c.1/adb
 
+      # Mount functionfs and start adbd BEFORE linking function to config
       mkdir -p /dev/usb-ffs/adb
       mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb
 
       adbd &
-      sleep 1  # wait for adbd to open functionfs endpoints
+      sleep 2  # wait for adbd to open functionfs endpoints
 
+      # Now link function to config and bind UDC
+      [ -L configs/c.1/adb ] || ln -sf /sys/kernel/config/usb_gadget/g1/functions/ffs.adb configs/c.1/adb
       udc=$(ls /sys/class/udc | head -1)
       [ -z "$(cat UDC 2>/dev/null)" ] && echo "$udc" > UDC || true
 

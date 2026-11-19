@@ -45,16 +45,20 @@ ssh:
 	ssh -p 2222 -o StrictHostKeyChecking=no $(SSH_USER)@localhost
 
 usb-internet:
+	@sudo -n true 2>/dev/null || { \
+	  echo "ERROR: sudo required but not available for this user."; \
+	  echo "  Run: sudo -v   to authenticate, then retry."; \
+	  exit 1; }
 	@[ -n "$(USB_IFACE)" ] || { \
 	  echo "ERROR: USB ethernet interface not found."; \
 	  echo "  Check available interfaces: ip -br link show"; \
 	  echo "  Set manually:               make usb-internet USB_IFACE=<iface>"; \
 	  exit 1; }
-	ip link set $(USB_IFACE) up
-	ip addr replace 10.66.0.1/24 dev $(USB_IFACE)
-	sysctl -w net.ipv4.ip_forward=1
-	iptables -t nat -C POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE 2>/dev/null || \
-	  iptables -t nat -A POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE
+	sudo ip link set $(USB_IFACE) up
+	sudo ip addr replace 10.66.0.1/24 dev $(USB_IFACE)
+	sudo sysctl -w net.ipv4.ip_forward=1
+	sudo iptables -t nat -C POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE 2>/dev/null || \
+	  sudo iptables -t nat -A POSTROUTING -s 10.66.0.0/24 ! -d 10.66.0.0/24 -j MASQUERADE
 	@echo "Laptop ready ($(USB_IFACE) → 10.66.0.1). Configuring phone via adb..."
 	@adb shell 'ip link set usb0 up && \
 	  ip addr replace 10.66.0.2/24 dev usb0 && \

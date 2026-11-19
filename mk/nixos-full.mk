@@ -1,6 +1,6 @@
 ## NixOS full variant (phoneputer-full): Phosh mobile desktop.
 
-.PHONY: build-full build-full-boot deploy-full deploy-full-kernel deploy-switch-full \
+.PHONY: build-full build-full-boot flash-full deploy-full deploy-full-kernel deploy-switch-full \
         rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi
 
 build-full: | $(RESULTS)
@@ -15,6 +15,10 @@ build-full-boot: | $(RESULTS)
 		--out-link $(RESULTS)/result-boot-full \
 		-L
 	ln -sf $(CURDIR)/$(RESULTS)/result-boot-full $(NIXOS_BOOT_IMG)
+
+# Build full image then flash via EDL. dd split is skipped when Nix store path unchanged.
+flash-full: build-full
+	$(MAKE) flash-system
 
 deploy-full: | $(RESULTS)
 	nix build --impure '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \

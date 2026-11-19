@@ -246,10 +246,9 @@ nixos-rebuild boot --flake .#phoneputer   # na laptopu/telefonu
 # pak: reboot
 ```
 
-**Re-flash po novém buildu** (Nix mtime=1970 neumí Make detekovat změny):
+**Re-flash po novém buildu** (full/Phosh varianta):
 ```bash
-rm nixos-system-extlinux.img nixos-system-p*.img rawprogram_system_split.xml
-make flash-system
+make flash-full    # build-full → flash-system (dd split se přeskočí pokud se store path nezměnil)
 ```
 
 **Obnova OxygenOS bootloaderu:**

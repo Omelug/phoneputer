@@ -1,0 +1,22 @@
+From: phoneputer <phoneputer@enchilada>
+Subject: [PATCH] auto_resize: use e2fsck -fy instead of -fp
+
+ABL (Android Bootloader) writes to bytes 8192-8195 of the userdata
+partition on every boot, corrupting the ext4 group 0 block bitmap
+pointer. The -p (preen) mode does not repair this type of GDT corruption
+and exits with code 4+8=12 (errors not corrected). Use -fy (force + yes
+to all) so e2fsck always repairs it before resize.
+
+--- a/boot/init/tasks/auto_resize.rb
++++ b/boot/init/tasks/auto_resize.rb
+@@ -61,7 +61,7 @@ class Tasks::AutoResize < Task
+         Progress.exec_with_message("Verifying #{@device}...") do
+           begin
+-            System.run_long_running("e2fsck", "-fp", @device)
++            System.run_long_running("e2fsck", "-fy", @device)
+           rescue System::CommandError
+             $logger.info("Re-running e2fsc...")
+-            System.run_long_running("e2fsck", "-fp", @device)
++            System.run_long_running("e2fsck", "-fy", @device)
+           end
+         end

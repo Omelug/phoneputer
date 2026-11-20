@@ -57,6 +57,7 @@
           ./patches/mobile-nixos-next-0003-linux-firmware-zstd-build-platform.patch
           ./patches/mobile-nixos-next-0004-enchilada-firmware-zap-path.patch
           ./patches/mobile-nixos-next-0005-sdm845-kernel-usb-rndis.patch
+          ./patches/mobile-nixos-next-0006-auto-resize-e2fsck-fy.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";

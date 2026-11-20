@@ -65,7 +65,7 @@
       commonOverlays = [
         (final: prev: {
           microhop = (microhop.packages.${system}.microhop).overrideAttrs (old: {
-            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.sccache ];
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.sccache final.buildPackages.python3 ];
             RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
             SCCACHE_DIR = "/var/cache/sccache";
             # musl static: -lc must come after -lblkid; zstd-sys must use bundled source
@@ -73,11 +73,12 @@
             preBuild = (old.preBuild or "") + ''
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
-            # Always retry mount after fsck regardless of exit code — ext4 with ABL GDT
-            # corruption returns e2fsck exit 12 but kernel can still mount a small FS.
-            patches = (old.patches or []) ++ [
-              ./patches/microhop-0001-mount-after-fsck-regardless.patch
-            ];
+            # ABL corrupts primary GDT (bytes 8192-8195) on every boot → e2fsck exits 12.
+            # Fix: retry e2fsck with -b 32768 (backup superblock at group 1) which repairs
+            # the primary GDT → exits 1 (corrected) → mount succeeds normally.
+            postPatch = (old.postPatch or "") + ''
+              python3 ${./patches/microhop-fix-mount-after-fsck.py}
+            '';
           });
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")

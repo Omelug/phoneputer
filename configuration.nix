@@ -51,7 +51,7 @@
       ExecStart = pkgs.writeShellScript "grow-root" ''
         dev=/dev/disk/by-label/NIXOS_SYSTEM
         # Abort if ext4 GDT is corrupted — resize2fs on corrupted FS makes second boot fail
-        if dmesg | grep -q 'group descriptors corrupted'; then
+        if ${pkgs.util-linux}/bin/dmesg | grep -q 'group descriptors corrupted'; then
           echo "grow-root: GDT corrupted detected in dmesg, skipping resize (see debug_road.md)" >&2
           exit 0
         fi

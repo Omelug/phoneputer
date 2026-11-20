@@ -73,6 +73,11 @@
             preBuild = (old.preBuild or "") + ''
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
+            # Always retry mount after fsck regardless of exit code — ext4 with ABL GDT
+            # corruption returns e2fsck exit 12 but kernel can still mount a small FS.
+            patches = (old.patches or []) ++ [
+              ./patches/microhop-0001-mount-after-fsck-regardless.patch
+            ];
           });
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")

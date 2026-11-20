@@ -1,0 +1,37 @@
+--- a/src/microhop.rs
++++ b/src/microhop.rs
+@@ -145,15 +145,17 @@ pub fn mount_fs<T: AsRef<str>>(filesystems: &[SystemDir<T>]) -> Result<bool, Er
+                     Ok(code) => {
+                         log::info!("e2fsck completed with exit code {}", code);
+-                        // Exit codes: 0=no errors, 1=errors corrected, 2=system should reboot
+-                        if code == 0 || code == 1 {
+-                            log::info!("Filesystem check successful, retrying mount...");
+-                            match syslib::fs::mount_with_flags(t.fstype.as_ref(), t.dev.as_ref(), t.dst.as_ref(), flags) {
+-                                Ok(_) => {
+-                                    log::info!("Successfully mounted {} after fsck", t.dst.as_ref());
+-                                }
+-                                Err(err2) => {
+-                                    log::error!("Mount still failed after fsck: {}", err2);
+-                                    all_success = false;
+-                                }
++                        // Always retry mount after fsck, regardless of exit code.
++                        // Some kernels (ext4 with ABL GDT corruption) can mount even
++                        // when e2fsck reports non-zero exit codes (e.g. 12 = 4+8).
++                        if code != 0 {
++                            log::warn!("e2fsck exit code {}, attempting mount anyway", code);
++                        } else {
++                            log::info!("Filesystem check successful, retrying mount...");
++                        }
++                        match syslib::fs::mount_with_flags(t.fstype.as_ref(), t.dev.as_ref(), t.dst.as_ref(), flags) {
++                            Ok(_) => {
++                                log::info!("Successfully mounted {} after fsck", t.dst.as_ref());
++                            }
++                            Err(err2) => {
++                                log::error!("Mount still failed after fsck: {}", err2);
++                                all_success = false;
+                             }
+-                        } else {
+-                            log::error!("e2fsck reported errors (exit code {}), mount may be unsafe", code);
+-                            all_success = false;
+                         }
+                     }

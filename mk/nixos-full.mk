@@ -4,6 +4,7 @@
         rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi
 
 build-full: | $(RESULTS)
+	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
 	nix build --impure --max-jobs auto \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \

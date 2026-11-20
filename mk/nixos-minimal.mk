@@ -4,6 +4,7 @@
 .PHONY: build deploy deploy-switch
 
 build: | $(RESULTS)
+	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
 	nix build --impure --max-jobs auto \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \

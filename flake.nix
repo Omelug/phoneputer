@@ -73,9 +73,9 @@
             preBuild = (old.preBuild or "") + ''
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
-            # ABL corrupts primary GDT (bytes 8192-8195) on every boot → e2fsck exits 12.
-            # Fix: retry e2fsck with -b 32768 (backup superblock at group 1) which repairs
-            # the primary GDT → exits 1 (corrected) → mount succeeds normally.
+            # ABL corrupts partition[8192..8196] on every boot (bg_block_bitmap_lo group 0).
+            # e2fsck exits 12 because the dirty journal can't replay with invalid GDT.
+            # Fix: directly restore 4 bytes from backup GDT (block 32769) before e2fsck.
             postPatch = (old.postPatch or "") + ''
               python3 ${./patches/microhop-fix-mount-after-fsck.py}
             '';

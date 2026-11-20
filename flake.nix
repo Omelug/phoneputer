@@ -63,7 +63,34 @@
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
 
       commonOverlays = [
-        (final: prev: {
+        (final: prev:
+          let
+            # Build the patched microhop init binary (inner build, mirrors microhop flake internals).
+            # pkgs.microhop is actually microgen (initramfs generator); the real init binary
+            # is built separately and passed via MICROHOP_BINARY_PATH — postPatch on the outer
+            # derivation patches microgen's source but never reaches the init binary.
+            patchedMicrohopBin = final.pkgsStatic.rustPlatform.buildRustPackage {
+              pname = "microhop";
+              version = "0.2.1";
+              src = microhop;
+              cargoLock = {
+                lockFile = "${microhop}/Cargo.lock";
+                outputHashes."kmoddep-0.1.5" = "sha256-8Q2cL2YYpItJ/aIwiqhT3iAsMwzBemAem0deKHRxXDs=";
+              };
+              nativeBuildInputs = with final.pkgsStatic; [ pkg-config rustPlatform.bindgenHook final.buildPackages.python3 ];
+              buildInputs = with final.pkgsStatic; [
+                util-linuxMinimal
+                (e2fsprogs.overrideAttrs (_: { doCheck = false; })).dev
+              ];
+              buildType = "release";
+              cargoBuildFlags = [ "-p" "microhop" "--features" "nixos" ];
+              doCheck = false;
+              stripAllList = [ "bin" ];
+              postPatch = ''
+                python3 ${./patches/microhop-fix-mount-after-fsck.py}
+              '';
+            };
+          in {
           microhop = (microhop.packages.${system}.microhop).overrideAttrs (old: {
             nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.sccache final.buildPackages.python3 ];
             RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
@@ -73,12 +100,7 @@
             preBuild = (old.preBuild or "") + ''
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
-            # ABL corrupts partition[8192..8196] on every boot (bg_block_bitmap_lo group 0).
-            # e2fsck exits 12 because the dirty journal can't replay with invalid GDT.
-            # Fix: directly restore 4 bytes from backup GDT (block 32769) before e2fsck.
-            postPatch = (old.postPatch or "") + ''
-              python3 ${./patches/microhop-fix-mount-after-fsck.py}
-            '';
+            MICROHOP_BINARY_PATH = "${patchedMicrohopBin}/bin/microhop";
           });
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")

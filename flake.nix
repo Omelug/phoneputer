@@ -77,7 +77,9 @@
                 lockFile = "${microhop}/Cargo.lock";
                 outputHashes."kmoddep-0.1.5" = "sha256-8Q2cL2YYpItJ/aIwiqhT3iAsMwzBemAem0deKHRxXDs=";
               };
-              nativeBuildInputs = with final.pkgsStatic; [ pkg-config rustPlatform.bindgenHook final.buildPackages.python3 ];
+              nativeBuildInputs = with final.pkgsStatic; [ pkg-config rustPlatform.bindgenHook final.buildPackages.python3 final.buildPackages.sccache ];
+              RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
+              SCCACHE_DIR = "/var/cache/sccache";
               buildInputs = with final.pkgsStatic; [
                 util-linuxMinimal
                 (e2fsprogs.overrideAttrs (_: { doCheck = false; })).dev

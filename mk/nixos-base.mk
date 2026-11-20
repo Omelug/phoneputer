@@ -151,6 +151,8 @@ flash-system: udev $(LOADER)
 	@git diff --quiet HEAD || { echo "WARNING: uncommitted changes detected — Nix builds from git commits, not staged files."; \
 	  echo "         Run 'git commit' before 'make build' or you will flash a stale image."; \
 	  echo "         Press Ctrl+C to abort, or wait 5s to continue anyway..."; sleep 5; }
+	@echo "NOTE: flash-system flashes userdata only. microhop (initrd) lives in boot.img."
+	@echo "      If you changed flake.nix/microhop patches, also run: make flash-boot"
 	$(MAKE) $(RAWPROGRAM_SYSTEM) $(NIXOS_SYSTEM_P1) $(NIXOS_SYSTEM_P2)
 	@echo ">>> Flash userdata — in a second terminal run: adb reboot edl"
 	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_system_split.xml
@@ -169,6 +171,18 @@ flash-verify-system: udev $(LOADER) $(RAWPROGRAM_POSTFLASH_READ)
 	@python3 mk/scripts/verify_system_hdr.py $(RESULTS)/lun0_postflash.bin && \
 	  echo "OK — corruption happens at BOOT (not flash)" || \
 	  echo "CORRUPTED at flash time — qdl write bug"
+
+## Read GDT blocks after failed boot to see exact ABL corruption ################
+# Use after second boot kernel panic: hardware EDL (Vol Down + Vol Up + Power → screen dark)
+# Reads: superblock (block 0), primary GDT block 2 (offset 8192), backup block 32770
+read-abl-corruption: udev $(LOADER)
+	@printf '<?xml version="1.0" ?>\n<data>\n  <read SECTOR_SIZE_IN_BYTES="4096" num_partition_sectors="3" physical_partition_number="0" start_sector="$(USERDATA_START)" filename="abl_read_primary_gdt.bin"/>\n  <read SECTOR_SIZE_IN_BYTES="4096" num_partition_sectors="3" physical_partition_number="0" start_sector="$(shell echo $$(( $(USERDATA_START) + 32769 )))" filename="abl_read_backup_gdt.bin"/>\n</data>\n' > $(RESULTS)/rawprogram_read_abl.xml
+	@echo ">>> Read GDT blocks — in a second terminal run: adb reboot edl (or hardware EDL)"
+	cd $(RESULTS) && nix run nixpkgs#qdl -- --storage=ufs -d ../$(LOADER) rawprogram_read_abl.xml
+	@echo ""; echo "=== Primary GDT (blocks 0,1,2 — block 2 at offset 8192 is ABL target) ==="
+	@python3 -c "d=open('$(RESULTS)/abl_read_primary_gdt.bin','rb').read(); [print(f'  block {b} offset {b*4096}: {d[b*4096:b*4096+4].hex()} = block {int.from_bytes(d[b*4096:b*4096+4],\"little\")}') for b in range(3)]"
+	@echo ""; echo "=== Backup GDT (blocks 32769, 32770, 32771) ==="
+	@python3 -c "d=open('$(RESULTS)/abl_read_backup_gdt.bin','rb').read(); [print(f'  block {32769+i}: {d[i*4096:i*4096+4].hex()} = block {int.from_bytes(d[i*4096:i*4096+4],\"little\")}') for i in range(3)]"
 
 flash-system-send: udev $(LOADER)
 	@test -f $(NIXOS_SYSTEM_P1) || (echo "ERROR: run 'make flash-system' first"; exit 1)

@@ -43,7 +43,12 @@
   };
 
 
-  mobile.system.android.kernelParams = [ "console=tty0" "loglevel=7" ];
+  mobile.system.android.kernelParams = [
+    "console=tty0" "loglevel=7"
+    "ramoops.mem_address=0x9ff00000"
+    "ramoops.mem_size=0x100000"
+    "ramoops.console_size=0x80000"
+  ];
 
   # ADB in stage-1 (USB gadget ffs.adb) + shell on boot failure for debugging.
   mobile.adbd.enable = true;

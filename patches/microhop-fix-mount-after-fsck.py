@@ -92,7 +92,7 @@ OLD_BLOCK = (
     '                        log::error!("Cannot verify filesystem integrity");\n'
     '                        all_success = false;\n'
     '                    }\n'
-    '                }'
+    '                }\n'
 )
 
 NEW_BLOCK = (

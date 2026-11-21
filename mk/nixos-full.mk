@@ -5,13 +5,13 @@
 
 build-full: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs auto \
+	nix build --impure --max-jobs 0 \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
 
 build-full-boot: | $(RESULTS)
-	nix build --impure \
+	nix build --impure --max-jobs 0 \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg' \
 		--out-link $(RESULTS)/result-boot-full \
 		-L
@@ -22,7 +22,7 @@ flash-full: build-full
 	$(MAKE) flash-system
 
 deploy-full: | $(RESULTS)
-	nix build --impure '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	nix build --impure --max-jobs 0 '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_FULL)) && \
@@ -35,10 +35,10 @@ deploy-full: | $(RESULTS)
 # Builds system + boot.img on laptop, copies both to phone, writes boot.img to boot_a via dd.
 # No EDL required — boot_a is writable from NixOS (/dev/disk/by-partlabel/boot_a).
 deploy-full-kernel: | $(RESULTS)
-	nix build --impure \
+	nix build --impure --max-jobs 0 \
 		'.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
-	nix build --impure \
+	nix build --impure --max-jobs 0 \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg' \
 		--out-link $(RESULTS)/result-boot-full
 	adb forward tcp:2222 tcp:22
@@ -53,7 +53,7 @@ deploy-full-kernel: | $(RESULTS)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch-full: | $(RESULTS)
-	nix build --impure '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	nix build --impure --max-jobs 0 '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_FULL)) && \

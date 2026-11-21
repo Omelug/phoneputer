@@ -64,9 +64,9 @@
 
       commonOverlays = [
         (final: prev: {
-          # ponytail: CGO_ENABLED=0 fixes aws-lc cross-compile; Go codegen tool doesn't need CGo
+          # ponytail: upstream nixpkgs fix for aws-lc cross-compile; backport DISABLE_GO flag
           aws-lc = prev.aws-lc.overrideAttrs (old: {
-            preConfigure = (old.preConfigure or "") + "\nexport CGO_ENABLED=0";
+            cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
           });
         })
         (final: prev:

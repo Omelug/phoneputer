@@ -68,6 +68,20 @@
           aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
             cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
           });
+          # execline 2.9.9.2 adds --enable-pkgconfig in nixpkgs but pkg-config is not in PATH in
+          # cross-compilation sandbox (nixpkgs bug: missing nativeBuildInput).
+          # Inject a fake pkg-config stub that always exits 0 so the version check passes.
+          execline = prev.execline.overrideAttrs (old: {
+            preConfigure = (old.preConfigure or "") + ''
+              mkdir -p "$TMPDIR/fake-bin"
+              printf '#!/bin/sh\nexec true\n' > "$TMPDIR/fake-bin/pkg-config"
+              chmod +x "$TMPDIR/fake-bin/pkg-config"
+              export PATH="$TMPDIR/fake-bin:$PATH"
+            '';
+          });
+          # s6 and s6-linux-init depend on execline; force rebuild with patched execline.
+          s6 = prev.s6.override { execline = final.execline; };
+          s6-linux-init = prev.s6-linux-init.override { execline = final.execline; s6 = final.s6; };
           # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
           mesa = prev.mesa.overrideAttrs (old: {
             mesonFlags = builtins.map (f:

@@ -64,10 +64,8 @@
 
       commonOverlays = [
         (final: prev: {
-          # ponytail: upstream nixpkgs fix for aws-lc cross-compile; backport DISABLE_GO flag
-          aws-lc = prev.aws-lc.overrideAttrs (old: {
-            cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
-          });
+          # ponytail: symbolPrefix=null skips the symbols runCommand that fails to CGo-link during cross-compile
+          aws-lc = prev.aws-lc.override { symbolPrefix = null; };
         })
         (final: prev:
           let

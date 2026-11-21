@@ -63,6 +63,12 @@
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
 
       commonOverlays = [
+        (final: prev: {
+          # ponytail: CGO_ENABLED=0 fixes aws-lc cross-compile; Go codegen tool doesn't need CGo
+          aws-lc = prev.aws-lc.overrideAttrs (old: {
+            preConfigure = (old.preConfigure or "") + "\nexport CGO_ENABLED=0";
+          });
+        })
         (final: prev:
           let
             # Build the patched microhop init binary (inner build, mirrors microhop flake internals).

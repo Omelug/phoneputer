@@ -64,8 +64,18 @@
 
       commonOverlays = [
         (final: prev: {
-          # ponytail: symbolPrefix=null skips the symbols runCommand that fails to CGo-link during cross-compile
-          aws-lc = prev.aws-lc.override { symbolPrefix = null; };
+          # ponytail: DISABLE_GO=ON skips Go codegen that CGo-links with cross-compiler; symbolPrefix=null skips separate symbols runCommand
+          aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
+            cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
+          });
+          # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
+          mesa = prev.mesa.overrideAttrs (old: {
+            mesonFlags = builtins.map (f:
+              if final.lib.hasPrefix "-Dvulkan-drivers=" f
+              then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
+              else f
+            ) old.mesonFlags;
+          });
         })
         (final: prev:
           let

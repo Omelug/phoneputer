@@ -80,6 +80,8 @@
               nativeBuildInputs = with final.pkgsStatic; [ pkg-config rustPlatform.bindgenHook final.buildPackages.python3 final.buildPackages.sccache ];
               RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
               SCCACHE_DIR = "/var/cache/sccache";
+              RUSTFLAGS = "-C link-arg=-lc";
+              preBuild = "unset ZSTD_SYS_USE_PKG_CONFIG";
               buildInputs = with final.pkgsStatic; [
                 util-linuxMinimal
                 (e2fsprogs.overrideAttrs (_: { doCheck = false; })).dev

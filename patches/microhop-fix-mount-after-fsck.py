@@ -7,8 +7,11 @@
 # e2fsck -b 32768 -fy was tried but restores stale backup GDT values (e.g. bg_free_blocks_count
 # for group 31 = 32212 from mkfs, actual bitmap says 1481) → emergency_ro on every boot.
 #
-# Fix: e2fsck -fy (no backup superblock) — recalculates ALL group summaries from actual
-# bitmaps, fixing both ABL GDT corruption and stale backup GDT values.
+# Fix: two-pass e2fsck -fy (no backup superblock).
+# Pass 1: replays the dirty journal (online resize2fs left a journal transaction with
+#         group 31 GDT bg_free_blocks_count=32212 from mkfs; this restores it cleanly).
+# Pass 2: FS now has no dirty journal; recalculates ALL group summaries from actual
+#         bitmaps → group 31 becomes 1481 (correct), ABL GDT corruption also fixed.
 
 import sys
 
@@ -24,7 +27,11 @@ NEW_PRE_MOUNT = (
     '        // ABL corrupts GDT block 2 on every boot. e2fsck -fy recalculates group\n'
     '        // summaries from actual bitmaps, fixing both ABL corruption and stale backup GDT.\n'
     '        if t.fstype.as_ref().starts_with("ext") {\n'
-    '            log::info!("Pre-mount e2fsck -fy on {}", t.dev.as_ref());\n'
+    '            log::info!("Pre-mount e2fsck pass 1/2 (journal replay) on {}", t.dev.as_ref());\n'
+    '            let _ = std::process::Command::new("/bin/e2fsck")\n'
+    '                .args(["-fy", t.dev.as_ref()])\n'
+    '                .status();\n'
+    '            log::info!("Pre-mount e2fsck pass 2/2 (recalc from bitmaps) on {}", t.dev.as_ref());\n'
     '            let _ = std::process::Command::new("/bin/e2fsck")\n'
     '                .args(["-fy", t.dev.as_ref()])\n'
     '                .status();\n'

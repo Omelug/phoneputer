@@ -5,7 +5,7 @@
 
 build: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs auto \
+	nix build --impure --max-jobs auto --keep-going \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
@@ -14,7 +14,7 @@ $(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img:
 	$(MAKE) build
 
 define _do_deploy
-	nix build --impure \
+	nix build --impure --keep-going \
 		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM)
 	adb forward tcp:2222 tcp:22

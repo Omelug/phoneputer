@@ -103,6 +103,19 @@
           # cargoBuildNoDefaultFeatures is the env var cargo-build-hook.sh reads (buildNoDefaultFeatures
           # is a buildRustPackage param, not a derivation attr — overrideAttrs must set the env var directly).
           sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; });
+          # rusty-v8 uses `rustc.llvmPackages.lld` (BUILD host x86_64 lld) which nixpkgs.overlays
+          # can't reach — overlays only apply to the target pkgset, not buildPackages.
+          # deno exposes librusty_v8 via passthru; rusty-v8/default.nix takes llvmPackages as
+          # an override param so we can inject a fixed lld from buildPackages.
+          deno = prev.deno.override {
+            librusty_v8 = prev.deno.passthru.librusty_v8.override {
+              llvmPackages = prev.buildPackages.llvmPackages_21 // {
+                lld = prev.buildPackages.llvmPackages_21.lld.overrideAttrs (o: {
+                  cmakeFlags = (o.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+                });
+              };
+            };
+          };
           # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
           mesa = prev.mesa.overrideAttrs (old: {
             mesonFlags = builtins.map (f:

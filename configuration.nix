@@ -277,6 +277,24 @@
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  # Remote builders — active on both minimal and full so rebuild-full-on-phone works
+  # from minimal. Requires /etc/nix/builder-key on the phone:
+  #   scp -P 2222 /etc/nix/builder-key root@localhost:/etc/nix/builder-key
+  nix.distributedBuilds = true;
+  nix.settings.builders-use-substitutes = true;
+  nix.buildMachines = [
+    {
+      hostName = "homeserver";
+      systems = [ "x86_64-linux" "aarch64-linux" ];
+      maxJobs = 8;
+      speedFactor = 4;
+      supportedFeatures = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];
+      sshUser = "root";
+      sshKey = "/etc/nix/builder-key";
+      protocol = "ssh-ng";
+    }
+  ];
+
   age.secrets.tailscale-authkey.file = ./secrets/tailscale-authkey.age;
 
   services.tailscale = {

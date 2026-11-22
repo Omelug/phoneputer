@@ -275,8 +275,6 @@
   # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)
   programs.ccache.enable = true;
   nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
-
   nix.gc = {
     automatic = true;
     dates = "weekly";
@@ -299,4 +297,5 @@
     "nixos-mobile.cachix.org-1:gBUGwrRtHqwaUv9buKZmzS4FAZESBkXpYtptyoEOu20="
     "neonfuz.cachix.org-1:t8OAM0x4HFrxMlS/mHq789CwXEswTcmcYAW/OjuH+Lc="
   ];
+
 }

@@ -5,13 +5,13 @@
 
 build-full: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs 0 \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
 
 build-full-boot: | $(RESULTS)
-	nix build --impure --max-jobs 0 \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg' \
 		--out-link $(RESULTS)/result-boot-full \
 		-L
@@ -22,7 +22,7 @@ flash-full: build-full
 	$(MAKE) flash-system
 
 deploy-full: | $(RESULTS)
-	nix build --impure --max-jobs 0 '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	nix build --impure --max-jobs 0 --keep-going '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_FULL)) && \
@@ -35,10 +35,10 @@ deploy-full: | $(RESULTS)
 # Builds system + boot.img on laptop, copies both to phone, writes boot.img to boot_a via dd.
 # No EDL required — boot_a is writable from NixOS (/dev/disk/by-partlabel/boot_a).
 deploy-full-kernel: | $(RESULTS)
-	nix build --impure --max-jobs 0 \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
-	nix build --impure --max-jobs 0 \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg' \
 		--out-link $(RESULTS)/result-boot-full
 	adb forward tcp:2222 tcp:22
@@ -53,7 +53,7 @@ deploy-full-kernel: | $(RESULTS)
 	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
 
 deploy-switch-full: | $(RESULTS)
-	nix build --impure --max-jobs 0 '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	nix build --impure --max-jobs 0 --keep-going '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
 		--out-link $(RESULT_SYSTEM_FULL)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM_FULL)) && \
@@ -68,14 +68,14 @@ rebuild-full-on-phone:
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --builders "" --impure --option sandbox false -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false -L'
 	@printf '\033[33mRun: adb shell reboot   (then make flash-boot if kernel changed)\033[0m\n'
 
 rebuild-full-detach:
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
 		| adb shell 'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
 	adb shell 'systemd-run --unit=nixos-rebuild-full --working-directory=/root/phoneputer \
-		nixos-rebuild switch --flake .#phoneputer-full --builders "" --impure -L'
+		nixos-rebuild switch --flake .#phoneputer-full --impure -L'
 	@echo "Build started. Follow with: make rebuild-full-log"
 	@printf '\033[31mIf kernel changed: boot.img in boot_a is STALE after build. Run: make flash-boot (EDL required)\033[0m\n'
 
@@ -90,4 +90,4 @@ rebuild-full-wifi:
 		--exclude='*.img' --exclude='*.xml' \
 		. root@$(PHONE_IP):/root/phoneputer/
 	ssh -t root@$(PHONE_IP) \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-full --builders "" --impure --option sandbox false -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-full --impure --option sandbox false -L'

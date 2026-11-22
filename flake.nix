@@ -68,17 +68,41 @@
           aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
             cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
           });
-          # execline 2.9.9.2: nixpkgs passes both --with-pkgconfig=pkg-config (dependency lookup)
-          # and --enable-pkgconfig (output .pc files), but pkg-config is not in PATH in the
-          # cross-compilation sandbox. Remove both — --with-sysdeps already provides libskarnet path.
+          # lld-21.1.8 COFF/Writer.cpp triggers -Wmaybe-uninitialized with GCC 16 cross-compiler;
+          # LLVM builds have -Werror so it becomes a hard failure. rusty-v8 pulls lld via
+          # llvmPackages_21 directly (not the pkgs.lld alias), so both need the fix.
+          # NIX_CFLAGS_COMPILE is salted in cross cc-wrapper — cmakeFlags is reliable.
+          llvmPackages_21 = prev.llvmPackages_21 // {
+            lld = prev.llvmPackages_21.lld.overrideAttrs (old: {
+              cmakeFlags = (old.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+            });
+          };
+          lld = prev.lld.overrideAttrs (old: {
+            cmakeFlags = (old.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+          });
+          # execline 2.9.9.2 cross-build: pkg-config not in sandbox PATH.
+          # nixpkgs 2.9.9.2 removed --with-lib/--with-dynlib from configureFlags (relying on pkg-config
+          # to find skalibs), and postInstall compiles execlineb-wrapper.c via $(pkg-config --cflags/libs).
+          # Fix: add explicit lib paths to configure; replace pkg-config calls in postInstall.
           execline = prev.execline.overrideAttrs (old: {
-            configureFlags = builtins.filter
-              (f: f != "--with-pkgconfig=pkg-config" && f != "--enable-pkgconfig")
-              (old.configureFlags or []);
+            configureFlags =
+              builtins.filter
+                (f: f != "--with-pkgconfig=pkg-config" && f != "--enable-pkgconfig")
+                (old.configureFlags or [])
+              ++ [ "--with-lib=${final.skalibs.lib}/lib" "--with-dynlib=${final.skalibs.lib}/lib" ];
+            postInstall = builtins.replaceStrings
+              [ "$(pkg-config --cflags libskarnet)" "$(pkg-config --libs libskarnet)" ]
+              [ "-I${final.skalibs.dev}/include" "-L${final.skalibs.lib}/lib -lskarnet" ]
+              (old.postInstall or "");
           });
           # s6 and s6-linux-init depend on execline; force rebuild with patched execline.
           s6 = prev.s6.override { execline = final.execline; };
           s6-linux-init = prev.s6-linux-init.override { execline = final.execline; s6 = final.s6; };
+          # ponytail: sccache default feature includes all cloud backends (azure, gcs, s3, redis, opendal…).
+          # Cross-compiling that OOMs homeserver. Phone only needs local disk cache.
+          # cargoBuildNoDefaultFeatures is the env var cargo-build-hook.sh reads (buildNoDefaultFeatures
+          # is a buildRustPackage param, not a derivation attr — overrideAttrs must set the env var directly).
+          sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; });
           # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
           mesa = prev.mesa.overrideAttrs (old: {
             mesonFlags = builtins.map (f:

@@ -1,7 +1,8 @@
 ## NixOS full variant (phoneputer-full): Phosh mobile desktop.
 
 .PHONY: build-full build-full-boot flash-full deploy-full deploy-full-kernel deploy-switch-full \
-        rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi
+        rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi \
+        dependency-graph
 
 build-full: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
@@ -64,11 +65,22 @@ deploy-switch-full: | $(RESULTS)
 # Builds and activates full config directly on the phone (native aarch64 + ccache).
 rebuild-full-on-phone:
 	adb forward tcp:2222 tcp:22
+	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost "date -s '$(shell date -u "+%Y-%m-%d %H:%M:%S")'"
+	@sudo cat /etc/nix/builder-key | ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
+		'mkdir -p /etc/nix && cat > /etc/nix/builder-key && chmod 600 /etc/nix/builder-key' \
+		|| echo "Warning: builder-key copy failed (continuing)"
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
 		| ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
 		'mkdir -p /root/phoneputer && cd /root/phoneputer && tar -xzf -'
+	# Pre-copy kernel source from laptop to phone: fixed-output fetches always run locally in Nix,
+	# so the phone must download the kernel tarball itself — pre-copy avoids mirror reachability issues.
+	@KSRC=$$(nix build --impure --no-link --print-out-paths \
+		'.#nixosConfigurations.phoneputer-full.config.boot.kernelPackages.kernel.src' 2>/dev/null) && \
+		[ -n "$$KSRC" ] && \
+		NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$KSRC \
+		|| echo "Warning: kernel source pre-copy skipped (continuing)"
 	ssh -t -p 2222 -o StrictHostKeyChecking=no root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false --option max-jobs 4 -L'
 	@printf '\033[33mRun: adb shell reboot   (then make flash-boot if kernel changed)\033[0m\n'
 
 rebuild-full-detach:
@@ -91,3 +103,13 @@ rebuild-full-wifi:
 		. root@$(PHONE_IP):/root/phoneputer/
 	ssh -t root@$(PHONE_IP) \
 		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild switch --flake .#phoneputer-full --impure --option sandbox false -L'
+
+dependency-graph: | $(RESULTS)
+	@[ -L $(RESULT_SYSTEM_FULL) ] || { \
+	  echo "Building phoneputer-full system (needed for graph)..."; \
+	  nix build --impure --max-jobs 0 --keep-going \
+	    '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	    --out-link $(RESULT_SYSTEM_FULL) -L; }
+	nix run nixpkgs#nix-visualize -- $$(readlink -f $(RESULT_SYSTEM_FULL)) \
+	  --output $(RESULTS)/dependency-graph.png
+	@echo "Graph: $(RESULTS)/dependency-graph.png"

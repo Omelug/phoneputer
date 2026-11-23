@@ -1,0 +1,22 @@
+From: phoneputer <phoneputer@localhost>
+Subject: [PATCH] initrd-microhop: include static e2fsck in initrd
+
+The microhop init binary calls /bin/e2fsck before every ext4 mount to fix
+ABL GDT corruption (bytes 8192-8195 of userdata on SDM845). The binary was
+missing from the initrd, causing the call to silently fail and the filesystem
+to mount with corruption intact.
+
+--- a/modules/initrd-microhop.nix
++++ b/modules/initrd-microhop.nix
+@@ -128,7 +128,12 @@
+       ''}
+
+       echo "Generating initramfs with microgen..."
+
++      # e2fsck needed by microhop pre-mount repair (ABL corrupts GDT on every boot).
++      mkdir -p $TMPDIR/rootfs/bin
++      cp ${pkgs.pkgsStatic.e2fsprogs}/bin/e2fsck $TMPDIR/rootfs/bin/e2fsck
++      chmod +x $TMPDIR/rootfs/bin/e2fsck
++
+       MICROGEN_CMD="${cfg.microhop}/bin/microgen new \
+         --root $TMPDIR/rootfs \

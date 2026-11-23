@@ -271,20 +271,12 @@
   # After first deploy: run `waydroid init` once to download Android image (~500 MB).
   # virtualisation.waydroid.enable = true;
 
-  # Build on phone with ccache (C/C++, kernel) and sccache (Rust) for fast rebuilds.
-  # sccache usage: RUSTC_WRAPPER=sccache cargo build  (or set in ~/.cargo/config.toml)
-  programs.ccache.enable = true;
-  nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+  # ccache/sccache configured in configuration.nix (shared) so minimal config also has it.
   nix.gc = {
     automatic = true;
     dates = "weekly";
     options = "--delete-older-than 3d";
   };
-  systemd.tmpfiles.rules = [
-    "d /var/cache/sccache 0770 root nixbld - -"
-    "d /var/cache/ccache 0770 root nixbld - -"
-  ];
-
   nix.settings.substituters = [
     "https://cache.nixos.org"
     "https://nix-community.cachix.org"

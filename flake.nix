@@ -58,6 +58,7 @@
           ./patches/mobile-nixos-next-0004-enchilada-firmware-zap-path.patch
           ./patches/mobile-nixos-next-0005-sdm845-kernel-usb-rndis.patch
           ./patches/mobile-nixos-next-0006-auto-resize-e2fsck-fy.patch
+          ./patches/mobile-nixos-next-0007-microhop-initrd-e2fsck.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
@@ -65,39 +66,50 @@
       commonOverlays = [
         (final: prev: {
           # ponytail: DISABLE_GO=ON skips Go codegen that CGo-links with cross-compiler; symbolPrefix=null skips separate symbols runCommand
+          # doCheck=false: 5.12.0 renamed check target run_tests → all_tests, nixpkgs still passes run_tests
           aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
             cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
+            doCheck = false;
           });
-          # lld-21.1.8 COFF/Writer.cpp triggers -Wmaybe-uninitialized with GCC 16 cross-compiler;
-          # LLVM builds have -Werror so it becomes a hard failure. rusty-v8 pulls lld via
-          # llvmPackages_21 directly (not the pkgs.lld alias), so both need the fix.
-          # NIX_CFLAGS_COMPILE is salted in cross cc-wrapper — cmakeFlags is reliable.
+          # lld-21.1.8 COFF/Writer.cpp:594 — GCC 16 flags 'last' as maybe-uninitialized.
+          # -DLLVM_ENABLE_WERROR=OFF doesn't help: -Werror comes from nixpkgs cc-wrapper, not LLVM cmake.
+          # Source fix: initialize first/last to nullptr (confirmed single occurrence in 21.1.8).
+          # sed -i (not substituteInPlace --replace-fail): homeserver may already have this initialized; silent no-op when pattern absent.
           llvmPackages_21 = prev.llvmPackages_21 // {
             lld = prev.llvmPackages_21.lld.overrideAttrs (old: {
-              cmakeFlags = (old.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+              postPatch = (old.postPatch or "") + ''
+                sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
+              '';
             });
           };
           lld = prev.lld.overrideAttrs (old: {
-            cmakeFlags = (old.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+            postPatch = (old.postPatch or "") + ''
+              sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
+            '';
           });
-          # execline 2.9.9.2 cross-build: pkg-config not in sandbox PATH.
-          # nixpkgs 2.9.9.2 removed --with-lib/--with-dynlib from configureFlags (relying on pkg-config
-          # to find skalibs), and postInstall compiles execlineb-wrapper.c via $(pkg-config --cflags/libs).
-          # Fix: add explicit lib paths to configure; replace pkg-config calls in postInstall.
+          # execline 2.9.9.2: postInstall compiles execlineb-wrapper.c via $(pkg-config …).
+          # In cross-builds the cross-pkg-config may not resolve build-platform skalibs; use explicit paths.
+          # NOTE: do NOT filter --enable-pkgconfig here — that flag controls .pc file generation.
+          # Removing it prevents libexecline.pc from being written, breaking downstream s6/s6-rc builds.
           execline = prev.execline.overrideAttrs (old: {
-            configureFlags =
-              builtins.filter
-                (f: f != "--with-pkgconfig=pkg-config" && f != "--enable-pkgconfig")
-                (old.configureFlags or [])
-              ++ [ "--with-lib=${final.skalibs.lib}/lib" "--with-dynlib=${final.skalibs.lib}/lib" ];
             postInstall = builtins.replaceStrings
               [ "$(pkg-config --cflags libskarnet)" "$(pkg-config --libs libskarnet)" ]
               [ "-I${final.skalibs.dev}/include" "-L${final.skalibs.lib}/lib -lskarnet" ]
               (old.postInstall or "");
           });
-          # s6 and s6-linux-init depend on execline; force rebuild with patched execline.
-          s6 = prev.s6.override { execline = final.execline; };
-          s6-linux-init = prev.s6-linux-init.override { execline = final.execline; s6 = final.s6; };
+          # s6 2.15.1.0 / s6-linux-init / s6-rc 0.7.0.0: pkg-config check for libexecline/libs6 is now
+          # mandatory in configure (no explicit-path fallback). The .pc files live in execline.dev and s6.dev,
+          # but buildInputs gets the default output (execline.bin / s6.out) which has no pkgconfig dir.
+          # Fix: add .dev outputs to buildInputs so Nix's pkg-config setup hook populates PKG_CONFIG_PATH.
+          s6 = (prev.s6.override { execline = final.execline; }).overrideAttrs (old: {
+            buildInputs = (old.buildInputs or []) ++ [ final.execline.dev ];
+          });
+          s6-linux-init = (prev.s6-linux-init.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
+            buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
+          });
+          s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
+            buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
+          });
           # ponytail: sccache default feature includes all cloud backends (azure, gcs, s3, redis, opendal…).
           # Cross-compiling that OOMs homeserver. Phone only needs local disk cache.
           # cargoBuildNoDefaultFeatures is the env var cargo-build-hook.sh reads (buildNoDefaultFeatures
@@ -111,7 +123,9 @@
             librusty_v8 = prev.deno.passthru.librusty_v8.override {
               llvmPackages = prev.buildPackages.llvmPackages_21 // {
                 lld = prev.buildPackages.llvmPackages_21.lld.overrideAttrs (o: {
-                  cmakeFlags = (o.cmakeFlags or []) ++ [ "-DLLVM_ENABLE_WERROR=OFF" ];
+                  postPatch = (o.postPatch or "") + ''
+                    sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
+                  '';
                 });
               };
             };

@@ -226,6 +226,8 @@
     };
   };
   swapDevices = [];
+  zramSwap.enable = true;
+  zramSwap.memoryPercent = 100;
 
   services.avahi.enable = false;
   services.nscd.enable = false;
@@ -277,14 +279,25 @@
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  # ccache must be in the RUNNING system (not just the target config) for native on-phone builds.
+  programs.ccache.enable = true;
+  nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+  systemd.tmpfiles.rules = [
+    "d /var/cache/ccache 0770 root nixbld - -"
+    "d /var/cache/sccache 0770 root nixbld - -"
+  ];
+
   # Remote builders — active on both minimal and full so rebuild-full-on-phone works
   # from minimal. Requires /etc/nix/builder-key on the phone:
   #   scp -P 2222 /etc/nix/builder-key root@localhost:/etc/nix/builder-key
+  # Tailscale uses --accept-dns=false so "homeserver" never resolves; use IP directly.
+  programs.ssh.knownHosts."100.64.0.4".publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICODKkpl4o6zTPC8bxSay3h+2XhmIKmMfvb9O+MKpWk6";
+
   nix.distributedBuilds = true;
   nix.settings.builders-use-substitutes = true;
   nix.buildMachines = [
     {
-      hostName = "homeserver";
+      hostName = "100.64.0.4";
       systems = [ "x86_64-linux" "aarch64-linux" ];
       maxJobs = 8;
       speedFactor = 4;

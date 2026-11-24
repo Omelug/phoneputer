@@ -3,6 +3,7 @@
 
 RESULTS   := results
 PHONE_IP  ?=
+SSH_OPTS  := -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
 -include mk/oxygenos.mk
 include mk/nixos-base.mk
@@ -26,6 +27,11 @@ help:
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
 	@echo "  make flash-boot     - flash boot.img to boot_a+boot_b via EDL"
 	@echo "    then: adb reboot edl  (second terminal, within 2 seconds)"
+	@echo ""
+	@echo "Build on homeserver (phone not needed during compile):"
+	@echo "  make build-full-on-homeserver  - build fastboot images on homeserver, copy result to laptop"
+	@echo "    then: make flash-full or deploy-full as usual"
+	@echo "  make deploy-full-on-homeserver - build system on homeserver, deploy to phone via ADB"
 	@echo ""
 	@echo "Deploy (after first boot — no EDL needed):"
 	@echo "  make deploy-phosh          - phosh: build + push + activate on next reboot"

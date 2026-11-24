@@ -1,9 +1,8 @@
 # Flashing NixOS Mobile on OnePlus 6 (enchilada)
 
-Boot chain: **ABL → U-Boot (boot_a) → extlinux.conf → kernel+initrd → systemd**
+Boot chain: **ABL → boot.img (kernel + microhop initrd, boot_a) → ext4 userdata → systemd**
 
-After the initial EDL flash, all future updates go over SSH with `nixos-rebuild boot`.
-No EDL, no fastboot cable dance — ever again.
+After the initial EDL flash, all future updates go over SSH — no EDL, no cables.
 
 ---
 
@@ -36,11 +35,11 @@ make udev     # loads EDL udev rule (vanishes on reboot)
 ## Build NixOS
 
 ```bash
-make build
+make build-full                   # local build (requires aarch64 builder or emulation)
+make build-full-on-homeserver     # build on homeserver, copy result back
 ```
 
-Builds on the host (must be aarch64, e.g. RPi 4). First run: 30–60 min.
-Subsequent runs with unchanged config: seconds (Nix cache).
+First run: 30–60 min. Subsequent runs with unchanged config: seconds (Nix cache).
 
 ---
 
@@ -60,68 +59,82 @@ make flash-system
 adb reboot edl
 ```
 
-This copies system.img, injects `/boot/extlinux/extlinux.conf` (kernel + initrd paths
-from the Nix store), splits into two chunks (qdl can't handle >2 GB), and flashes.
+Flashes the ext4 rootfs (~50 GB userdata partition, label `NIXOS_SYSTEM`).
 
-### Session 2 — U-Boot to boot_a (~15 sec)
+### Session 2 — boot.img to boot_a + boot_b (~15 sec)
 
 ```bash
 # Terminal 1:
-make flash-uboot
+make flash-boot
 
 # Terminal 2:
 adb reboot edl
 ```
 
-Flashes `external/binaries/u-boot-oneplus-enchilada.img` to boot_a,
-disables Android Verified Boot (vbmeta_disabled), erases dtbo_a.
+Flashes `results/nixos-boot.img` (Android boot.img containing kernel + microhop initrd)
+to `boot_a` and `boot_b`, disables Android Verified Boot (vbmeta_disabled), erases dtbo_a/dtbo_b.
+
+---
+
+## Partition layout (LUN 4)
+
+| Partition | Contents |
+|-----------|----------|
+| `boot_a` / `boot_b` | NixOS kernel + microhop initrd (Android boot.img) |
+| `dtbo_a` / `dtbo_b` | empty (zeros) — required for mainline kernel |
+| `vbmeta_a` / `vbmeta_b` | AVB verification disabled |
+| `userdata` (LUN 0) | NixOS rootfs, ext4, label `NIXOS_SYSTEM`, ~50 GB |
 
 ---
 
 ## First boot
 
-Phone reboots automatically after each flash. After Session 2:
+Phone reboots automatically after flash-boot. Boot sequence:
 
-1. U-Boot loads, finds `/boot/extlinux/extlinux.conf` on userdata
-2. Boots kernel + mobile-nixos stage-1 initrd
-3. stage-1 mounts ext4 rootfs (label `NIXOS_SYSTEM`), runs activation, switch_root
+1. ABL loads boot.img from boot_a, hands off to kernel
+2. microhop initrd runs e2fsck (repairs ABL GPT corruption in LBA 1 / ext4 GDT block 1)
+3. initrd mounts ext4 rootfs (`NIXOS_SYSTEM`), runs NixOS activation, switch_root
 4. systemd starts, sshd comes up
 
 ```bash
-ssh root@<phone-ip>    # password: nixtheplanet
+ssh root@<phone-ip>    # password: nixtheplanet (change after first setup)
 ```
 
 ---
 
 ## All future updates — no EDL
 
+**System only** (config changes, packages — no kernel change):
 ```bash
-nixos-rebuild boot --flake .#phoneputer
-# then on the phone: reboot
+make deploy-full           # build + push over ADB/SSH, activates on next reboot
+# then: adb shell 'echo b > /proc/sysrq-trigger'
 ```
 
-`nixos-rebuild boot` updates `/boot/extlinux/extlinux.conf` with a new entry for the
-new generation. The old generation stays in the menu — U-Boot shows it for 3 seconds
-on boot. Rollback: just select the previous generation at boot, or:
-
+**Kernel changed** (boot.img must also be updated):
 ```bash
+make deploy-full-kernel    # build + push system + dd boot.img to boot_a over SSH
+# then: reboot
+```
+
+**Rollback**:
+```bash
+# On phone:
 nixos-rebuild switch --rollback
+# or select previous generation in bootloader (if multi-gen aware)
 ```
 
 ---
 
 ## Re-flashing after a new build
 
-Nix sets mtime=1970 on all store outputs, so Make can't auto-detect changes.
-Delete the derived files before re-flashing:
+If you need a full EDL reflash (e.g. rootfs corruption, kernel incompatibility):
 
 ```bash
-rm nixos-system-extlinux.img nixos-system-p*.img rawprogram_system_split.xml
-make flash-system
+make flash-full    # build-full + flash-system (skips dd if store path unchanged)
+# Session 2 only needed if boot.img changed:
+make flash-boot
 # adb reboot edl
 ```
-
-U-Boot itself only needs reflashing if the binary changes (rare).
 
 ---
 
@@ -140,13 +153,11 @@ Restores LUN 4 (ABL, boot, vbmeta partitions) from the decrypted OxygenOS OPS.
 
 ## Notes
 
-- **EDL loader**: `fhprg_op6t.bin` — the `prog_firehose_ddr.elf` loader doesn't work
-  (Validate image failed 1:2). Source: decrypted OxygenOS OPS package.
+- **EDL loader**: `fhprg_op6t.bin` — `prog_firehose_ddr.elf` doesn't work (Validate image failed 1:2).
 - **qdl**: `nix run nixpkgs#qdl` — bkerler/edl has libusb issues on this device.
-- **qdl 4 GB limit**: qdl v2.6 has a uint32 overflow for files >4 GB. system.img must
-  stay under 4 GB — that's why configuration.nix is minimal (no desktop environment yet).
-- **U-Boot binary**: `external/binaries/u-boot-oneplus-enchilada.img`
-  Source: [tauchgang project](https://gitlab.nura.eco/tauchgang/u-boot/-/jobs/1616175)
-  Provides: fastboot, extlinux distro boot, EFI/UEFI.
-- **Why not fastboot for initial flash**: USB doesn't enumerate in ABL bootloader mode
-  on this device. U-Boot fixes this — after the initial EDL flash, fastboot works.
+- **qdl 4 GB limit**: qdl v2.6 has a uint32 overflow for files >4 GB. system.img must stay under 4 GB.
+- **ABL GPT corruption**: ABL writes the GPT header to LBA 1 of userdata on every boot, overwriting
+  ext4 GDT block 1. microhop initrd runs `e2fsck -fy -b 32768` on every boot to repair this.
+  Without patch 0007 this causes kernel panic at rootfs mount.
+- **fastboot**: `fastboot devices` never finds the device through ABL. EDL (qdl) is the only
+  working path for initial flash.

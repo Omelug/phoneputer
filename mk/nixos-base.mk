@@ -42,7 +42,7 @@ $(RESULTS)/.system-img-id: symlinks | $(RESULTS)
 SSH_USER ?= nixos
 ssh:
 	adb forward tcp:2222 tcp:22
-	ssh -p 2222 -o StrictHostKeyChecking=no $(SSH_USER)@localhost
+	ssh $(SSH_OPTS) $(SSH_USER)@localhost
 
 usb-internet:
 	@sudo -n true 2>/dev/null || { \
@@ -112,7 +112,7 @@ init-results: | $(RESULTS)
 	  [ -d "$$d" ] && mkdir -p $(RESULTS)/oxygenos && \
 	    mv "$$d" $(RESULTS)/oxygenos/ && echo "  moved $$d → $(RESULTS)/oxygenos/" || true; \
 	done
-	@rm -f nixos-system.img nixos-boot.img vbmeta_disabled.img uboot.img
+	@rm -f nixos-system.img nixos-boot.img vbmeta_disabled.img
 	@echo "Done. Run 'make symlinks' to recreate symlinks in results/"
 
 ## Flash system (userdata) ######################################################

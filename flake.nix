@@ -59,6 +59,7 @@
           ./patches/mobile-nixos-next-0005-sdm845-kernel-usb-rndis.patch
           ./patches/mobile-nixos-next-0006-auto-resize-e2fsck-fy.patch
           ./patches/mobile-nixos-next-0007-microhop-initrd-e2fsck.patch
+          ./patches/mobile-nixos-next-0008-sdm845-kernel-7.4-rc3.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";
@@ -70,22 +71,6 @@
           aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
             cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
             doCheck = false;
-          });
-          # lld-21.1.8 COFF/Writer.cpp:594 — GCC 16 flags 'last' as maybe-uninitialized.
-          # -DLLVM_ENABLE_WERROR=OFF doesn't help: -Werror comes from nixpkgs cc-wrapper, not LLVM cmake.
-          # Source fix: initialize first/last to nullptr (confirmed single occurrence in 21.1.8).
-          # sed -i (not substituteInPlace --replace-fail): homeserver may already have this initialized; silent no-op when pattern absent.
-          llvmPackages_21 = prev.llvmPackages_21 // {
-            lld = prev.llvmPackages_21.lld.overrideAttrs (old: {
-              postPatch = (old.postPatch or "") + ''
-                sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
-              '';
-            });
-          };
-          lld = prev.lld.overrideAttrs (old: {
-            postPatch = (old.postPatch or "") + ''
-              sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
-            '';
           });
           # execline 2.9.9.2: postInstall compiles execlineb-wrapper.c via $(pkg-config …).
           # In cross-builds the cross-pkg-config may not resolve build-platform skalibs; use explicit paths.
@@ -110,34 +95,14 @@
           s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
-          # ponytail: sccache default feature includes all cloud backends (azure, gcs, s3, redis, opendal…).
-          # Cross-compiling that OOMs homeserver. Phone only needs local disk cache.
-          # cargoBuildNoDefaultFeatures is the env var cargo-build-hook.sh reads (buildNoDefaultFeatures
-          # is a buildRustPackage param, not a derivation attr — overrideAttrs must set the env var directly).
-          sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; });
-          # rusty-v8 uses `rustc.llvmPackages.lld` (BUILD host x86_64 lld) which nixpkgs.overlays
-          # can't reach — overlays only apply to the target pkgset, not buildPackages.
-          # deno exposes librusty_v8 via passthru; rusty-v8/default.nix takes llvmPackages as
-          # an override param so we can inject a fixed lld from buildPackages.
-          deno = prev.deno.override {
-            librusty_v8 = prev.deno.passthru.librusty_v8.override {
-              llvmPackages = prev.buildPackages.llvmPackages_21 // {
-                lld = prev.buildPackages.llvmPackages_21.lld.overrideAttrs (o: {
-                  postPatch = (o.postPatch or "") + ''
-                    sed -i 's/  Chunk \*first, \*last;/  Chunk *first = nullptr, *last = nullptr;/' COFF/Writer.cpp
-                  '';
-                });
-              };
-            };
-          };
           # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
-          mesa = prev.mesa.overrideAttrs (old: {
-            mesonFlags = builtins.map (f:
-              if final.lib.hasPrefix "-Dvulkan-drivers=" f
-              then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
-              else f
-            ) old.mesonFlags;
-          });
+          #mesa = prev.mesa.overrideAttrs (old: {
+          #  mesonFlags = builtins.map (f:
+          #    if final.lib.hasPrefix "-Dvulkan-drivers=" f
+          #    then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
+          #    else f
+          #  ) old.mesonFlags;
+          #});
         })
         (final: prev:
           let

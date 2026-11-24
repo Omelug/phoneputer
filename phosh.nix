@@ -4,7 +4,7 @@
 { config, lib, pkgs, ... }:
 {
   imports = [
-    ./apps/tuxdoctor.nix
+    #./apps/tuxdoctor.nix
     ./apps/openvlak.nix
     #./apps/gnfc.nix
     ./apps/usb-networking.nix
@@ -158,18 +158,18 @@
     nautilus                  # file manager
     #clapper                   # adaptive video player (GTK4/libadwaita)
     #chatty                    # SMS + Matrix/XMPP messaging (needs: nixpkgs.config.permittedInsecurePackages = [ "olm-3.2.16" ])
-    fractal                   # Matrix client (GTK4/libadwaita, adaptive)
-    flare-signal              # Signal client (GTK4/libadwaita, adaptive)
-    dissent                   # Discord client (GTK4/libadwaita, adaptive, formerly gtkcord4)
+    #fractal                   # Matrix client (GTK4/libadwaita, adaptive)
+    #flare-signal              # Signal client (GTK4/libadwaita, adaptive)
+    #dissent                   # Discord client (GTK4/libadwaita, adaptive, formerly gtkcord4)
     gnome-contacts            # contacts
     gnome-calendar            # calendar
     gnome-online-accounts     # Nextcloud/CalDAV/WebDAV account integration (Calendar, Nautilus)
     nextcloud-client          # Nextcloud file sync + notes (notes synced as .md files in ~/Nextcloud)
     #gnome-maps                # maps (online only)
-    supersonic                 # Navidrome/Subsonic client (lightweight, Go/Fyne)
+    #supersonic                 # Navidrome/Subsonic client (lightweight, Go/Fyne)
     #lollypop                  # music player (local library, adaptive)
     #newsflash                 # RSS reader (GTK4/libadwaita, adaptive) — build fails on aarch64 (Cargo)
-    liferea                   # RSS reader, FreshRSS via GReader API (GTK3)
+    #liferea                   # RSS reader, FreshRSS via GReader API (GTK3)
     geary                     # email client (GTK4/libadwaita, adaptive)
     #gnome-calculator          # calculator
     snapshot                  # GNOME camera (libcamera pipeline — needs camera modules loaded)
@@ -181,7 +181,7 @@
     sccache                   # Rust compiler cache (use: RUSTC_WRAPPER=sccache)
     d-spy                     # D-Bus inspector
     #sysprof                   # system profiler
-    tuba                      # Mastodon/Fediverse client (adaptive)
+    #tuba                      # Mastodon/Fediverse client (adaptive)
     baobab                    # disk usage analyzer
     loupe                     # image viewer (GTK4/libadwaita, adaptive)
     gnome-logs                # systemd journal viewer

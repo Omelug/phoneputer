@@ -19,8 +19,8 @@ define _do_deploy
 		--out-link $(RESULT_SYSTEM)
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM)) && \
-	NIX_SSHOPTS="-p 2222 -o StrictHostKeyChecking=no" nix copy --to ssh://root@localhost $$SYSTEM && \
-	ssh -p 2222 -o StrictHostKeyChecking=no root@localhost \
+	NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$SYSTEM && \
+	ssh $(SSH_OPTS) root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration $(1)"
 endef
 

@@ -1,0 +1,22 @@
+--- a/devices/families/sdm845-mainline/kernel/default.nix
++++ b/devices/families/sdm845-mainline/kernel/default.nix
+@@ -11,10 +11,10 @@ let
+   kernelSrc = fetchFromGitea {
+     domain = "codeberg.org";
+     owner = "sdm845";
+     repo = "linux";
+-    rev = "dc7b19cffd9ef96b28da5441061ff26dce1025a6";
+-    hash = "sha256-5DJ/G7I193TVnVn08dA0UYtzSf6g/Us6/ep8DCaFAdQ=";
++    rev = "896b206a102a6e84b171af48df107688e7932f57";
++    hash = "sha256-G8a2kaxhrA1o/pC7gOYGumNvoheojN5QGwJOFe40lWA=";
+   };
+
+
+   configfile = stdenv.mkDerivation {
+@@ -79,5 +79,5 @@ in
+
+ mobile-nixos.kernel-builder {
+-  version = "6.19.0-rc4-next-20260106";
++  version = "7.4.0-rc3-sdm845-next-20261027";
+   configfile = configfile;
+   src = kernelSrc;

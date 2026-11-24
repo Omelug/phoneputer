@@ -60,6 +60,7 @@
           ./patches/mobile-nixos-next-0006-auto-resize-e2fsck-fy.patch
           ./patches/mobile-nixos-next-0007-microhop-initrd-e2fsck.patch
           ./patches/mobile-nixos-next-0008-sdm845-kernel-7.4-rc3.patch
+          ./patches/mobile-nixos-next-0009-kernel-config-binder-7x.patch
         ];
       };
       moduleList = import "${mobile-nixos-src}/modules/module-list.nix";

@@ -1,0 +1,11 @@
+--- a/modules/kernel-config.nix
++++ b/modules/kernel-config.nix
+@@ -255,4 +255,6 @@ in {
+         ANDROID = whenBetween "3.19" "6.0" yes;
+-        ANDROID_BINDER_IPC = whenAtLeast "3.19" yes;
+-        ANDROID_BINDERFS = whenAtLeast "5.0" yes;
++        # 7.0+: binder rewritten in Rust as ANDROID_BINDER_IPC_RUST (requires CONFIG_RUST).
++        # Old C driver (ANDROID_BINDER_IPC / ANDROID_BINDERFS) removed upstream.
++        ANDROID_BINDER_IPC = whenBetween "3.19" "7.0" yes;
++        ANDROID_BINDERFS = whenBetween "5.0" "7.0" yes;
+         PSI = whenAtLeast "4.20" yes;

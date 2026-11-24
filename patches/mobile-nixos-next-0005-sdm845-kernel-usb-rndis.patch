@@ -1,11 +1,13 @@
 --- a/devices/families/sdm845-mainline/kernel/default.nix
 +++ b/devices/families/sdm845-mainline/kernel/default.nix
-@@ -65,6 +65,8 @@ in
+@@ -65,6 +65,10 @@ in
  CONFIG_BINFMT_ELF=y
  CONFIG_UNIX=y
  CONFIG_GPIO_SHARED_PROXY=y
 +CONFIG_USB_CONFIGFS_RNDIS=y
 +CONFIG_USB_CONFIGFS_F_FS=y
++CONFIG_ANDROID_BINDER_IPC=y
++CONFIG_ANDROID_BINDERFS=y
  EOF
 
        # Run olddefconfig to resolve dependencies

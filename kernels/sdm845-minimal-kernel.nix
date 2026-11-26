@@ -71,7 +71,7 @@ mobile-nixos.kernel-builder {
   # but all actual compiler invocations hit sccache transparently via PATH priority.
   preBuild = ''
     mkdir -p $TMPDIR/cc-wrappers
-    for suffix in gcc g++ ar; do
+    for suffix in gcc g++; do
       ln -sf ${buildPackages.sccache}/bin/sccache \
         $TMPDIR/cc-wrappers/${stdenv.cc.targetPrefix}$suffix
     done

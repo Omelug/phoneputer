@@ -150,6 +150,9 @@
           # aarch64-linux buildInputs (gettext-static, e2fsprogs-static) that homeserver can't build.
           microhop = (microhop.packages.${builtins.currentSystem}.microhop).overrideAttrs (old: {
             MICROHOP_BINARY_PATH = "${patchedMicrohopBin}/bin/microhop";
+            preBuild = (old.preBuild or "") + ''
+              unset ZSTD_SYS_USE_PKG_CONFIG
+            '';
           });
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")

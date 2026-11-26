@@ -157,6 +157,10 @@
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
           });
+          # aarch64-musl-static e2fsck for the microhop initrd.
+          # crossStatic = x86_64→aarch64-musl-static (system=x86_64-linux, buildable on homeserver).
+          # Referenced as pkgs.e2fsckStatic in patch 0007 to avoid pkgsStatic resolution issues.
+          e2fsckStatic = crossStatic.e2fsprogs.overrideAttrs (_: { doCheck = false; });
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")
       ];

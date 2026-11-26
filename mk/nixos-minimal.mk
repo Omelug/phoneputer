@@ -5,7 +5,7 @@
 
 build: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs auto --keep-going \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L
@@ -26,7 +26,7 @@ endef
 
 build-minimal: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs auto --keep-going \
+	nix build --impure --max-jobs 0 --keep-going \
 		'.#nixosConfigurations.phoneputer-minimal.config.mobile.outputs.android.android-fastboot-images' \
 		--out-link $(RESULT_MOBILE) \
 		-L

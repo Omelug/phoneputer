@@ -65,7 +65,18 @@ mobile-nixos.kernel-builder {
   configfile = configfile;
   src = kernelSrc;
   patches = [];
-  nativeBuildInputs = [ python3 zstd ];
+  nativeBuildInputs = [ python3 zstd buildPackages.sccache ];
+  SCCACHE_DIR = "/var/cache/sccache";
+  # ponytail: symlink approach — kconfig cc-version.sh sees bare "aarch64-...-gcc" (recognized),
+  # but all actual compiler invocations hit sccache transparently via PATH priority.
+  preBuild = ''
+    mkdir -p $TMPDIR/cc-wrappers
+    for suffix in gcc g++ ar; do
+      ln -sf ${buildPackages.sccache}/bin/sccache \
+        $TMPDIR/cc-wrappers/${stdenv.cc.targetPrefix}$suffix
+    done
+    export PATH="$TMPDIR/cc-wrappers:$PATH"
+  '';
   installTargets = [];
   postInstall = ''
     cp -v "$buildRoot/arch/arm64/boot/Image.gz" "$out/Image.gz"

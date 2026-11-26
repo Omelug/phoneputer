@@ -133,7 +133,7 @@
               RUSTFLAGS = "-C link-arg=-lc -C link-arg=-lgcc";
               preBuild = ''
                 unset ZSTD_SYS_USE_PKG_CONFIG
-                export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-unknown-linux-musl -isystem ${crossStatic.stdenv.cc.libc}/include"
+                export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-unknown-linux-musl -isystem ${crossStatic.musl.dev}/include"
               '';
               buildInputs = with crossStatic; [
                 util-linuxMinimal

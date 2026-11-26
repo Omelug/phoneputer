@@ -7,9 +7,6 @@
     pkgs.callPackage ./sdm845-minimal-kernel.nix {}
   );
 
-  # DRM disabled in config; no display modules to load in initrd
-  mobile.boot.stage-1.microhop.modules = lib.mkForce [];
-
   # No NetworkManager — drops ell/iwd/wifi stack; USB RNDIS (usb0) is enough
   networking.networkmanager.enable = lib.mkForce false;
   networking.useDHCP = false;

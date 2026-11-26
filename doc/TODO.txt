@@ -1,0 +1,5 @@
+
+
+LOgng term:
+- if dont found fx for ext4 resize, change file system
+- kernel nemá C/C++ scaceh, jen rust?

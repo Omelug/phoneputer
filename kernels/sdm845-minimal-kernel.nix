@@ -67,6 +67,7 @@ mobile-nixos.kernel-builder {
   patches = [];
   nativeBuildInputs = [ python3 zstd buildPackages.sccache ];
   SCCACHE_DIR = "/var/cache/sccache";
+  SCCACHE_NO_DAEMON = "1";
   # ponytail: kernel-builder sets CC to an absolute nix store path, so PATH symlinks are ignored.
   # Override CC via makeFlagsArray in preBuild (runs after configurePhase/kconfig checks,
   # before actual .c compilation). The wrapper calls sccache with the real compiler as first arg.

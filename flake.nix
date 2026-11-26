@@ -113,7 +113,13 @@
             # pkgs.microhop is actually microgen (initramfs generator); the real init binary
             # is built separately and passed via MICROHOP_BINARY_PATH — postPatch on the outer
             # derivation patches microgen's source but never reaches the init binary.
-            patchedMicrohopBin = final.pkgsStatic.rustPlatform.buildRustPackage {
+            #
+            # Use pkgsCross from the BUILD platform (x86_64) instead of final.pkgsStatic
+            # (aarch64 package set). final.pkgsStatic creates derivations with system=aarch64-linux
+            # which homeserver (x86_64, no binfmt) cannot build. pkgsCross creates
+            # system=x86_64-linux derivations that cross-compile to aarch64-musl-static.
+            crossStatic = (nixpkgs.legacyPackages.${builtins.currentSystem}).pkgsCross.aarch64-multiplatform.pkgsStatic;
+            patchedMicrohopBin = crossStatic.rustPlatform.buildRustPackage {
               pname = "microhop";
               version = "0.2.1";
               src = microhop;
@@ -121,12 +127,12 @@
                 lockFile = "${microhop}/Cargo.lock";
                 outputHashes."kmoddep-0.1.5" = "sha256-8Q2cL2YYpItJ/aIwiqhT3iAsMwzBemAem0deKHRxXDs=";
               };
-              nativeBuildInputs = with final.pkgsStatic; [ pkg-config rustPlatform.bindgenHook final.buildPackages.python3 final.buildPackages.sccache ];
+              nativeBuildInputs = [ crossStatic.pkg-config final.buildPackages.rustPlatform.bindgenHook final.buildPackages.python3 final.buildPackages.sccache ];
               RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
               SCCACHE_DIR = "/var/cache/sccache";
               RUSTFLAGS = "-C link-arg=-lc -C link-arg=-lgcc";
               preBuild = "unset ZSTD_SYS_USE_PKG_CONFIG";
-              buildInputs = with final.pkgsStatic; [
+              buildInputs = with crossStatic; [
                 util-linuxMinimal
                 (e2fsprogs.overrideAttrs (_: { doCheck = false; })).dev
               ];

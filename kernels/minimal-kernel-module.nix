@@ -23,7 +23,8 @@
 
   # No tests, no docs
   nixpkgs.config.doCheck = false;
-  documentation.doc.enable = false;
-  documentation.info.enable = false;
-  documentation.nixos.enable = false;
+  documentation.enable = false;
+
+  # No tailscale — not needed for USB SSH debug; drops tailscale + likely aws-lc from closure
+  services.tailscale.enable = lib.mkForce false;
 }

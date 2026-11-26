@@ -145,15 +145,10 @@
               '';
             };
           in {
-          microhop = (microhop.packages.${system}.microhop).overrideAttrs (old: {
-            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.sccache final.buildPackages.python3 ];
-            RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
-            SCCACHE_DIR = "/var/cache/sccache";
-            # musl static: -lc must come after -lblkid; zstd-sys must use bundled source
-            RUSTFLAGS = (old.RUSTFLAGS or "") + " -C link-arg=-lc";
-            preBuild = (old.preBuild or "") + ''
-              unset ZSTD_SYS_USE_PKG_CONFIG
-            '';
+          # ponytail: microgen (initramfs generator) runs on the build host, not the target.
+          # Must use builtins.currentSystem (x86_64-linux) — ${system} = aarch64-linux pulls
+          # aarch64-linux buildInputs (gettext-static, e2fsprogs-static) that homeserver can't build.
+          microhop = (microhop.packages.${builtins.currentSystem}.microhop).overrideAttrs (old: {
             MICROHOP_BINARY_PATH = "${patchedMicrohopBin}/bin/microhop";
           });
         })

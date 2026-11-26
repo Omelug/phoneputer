@@ -1,7 +1,7 @@
 ## NixOS minimal variant (phoneputer): SSH + USB tethering, no desktop.
 ## First-boot target — fast to build, SSH accessible immediately.
 
-.PHONY: build deploy deploy-switch
+.PHONY: build deploy deploy-switch build-minimal
 
 build: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
@@ -23,6 +23,13 @@ define _do_deploy
 	ssh $(SSH_OPTS) root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration $(1)"
 endef
+
+build-minimal: | $(RESULTS)
+	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
+	nix build --impure --max-jobs auto --keep-going \
+		'.#nixosConfigurations.phoneputer-minimal.config.mobile.outputs.android.android-fastboot-images' \
+		--out-link $(RESULT_MOBILE) \
+		-L
 
 deploy: | $(RESULTS)
 	$(call _do_deploy,boot)

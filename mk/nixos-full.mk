@@ -4,9 +4,9 @@ HOMESERVER     ?= root@homeserver
 HOMESERVER_DIR ?= /root/phoneputer
 
 .PHONY: build-full build-full-boot flash-full deploy-full deploy-full-kernel deploy-switch-full \
-        rebuild-full-on-phone rebuild-full-detach rebuild-full-log rebuild-full-wifi \
+        rebuild-full-on-phone rebuild-full-on-phone-boot rebuild-full-detach rebuild-full-log rebuild-full-wifi \
         build-full-on-homeserver deploy-full-on-homeserver \
-        dependency-graph
+        fix-tailscale-phone dependency-graph
 
 build-full: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
@@ -76,6 +76,8 @@ rebuild-full-on-phone:
 	  adb shell "chmod 600 /root/.ssh/authorized_keys"; \
 	} || echo "Warning: no SSH public key found in ~/.ssh/"
 	ssh $(SSH_OPTS) root@localhost "date -s '$(shell date -u "+%Y-%m-%d %H:%M:%S")'"
+	ssh $(SSH_OPTS) root@localhost \
+		'mkdir -p /root/.ssh && echo "100.64.0.4 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICODKkpl4o6zTPC8bxSay3h+2XhmIKmMfvb9O+MKpWk6" > /root/.ssh/known_hosts && chmod 600 /root/.ssh/known_hosts'
 	@sudo cat /etc/nix/builder-key | ssh $(SSH_OPTS) root@localhost \
 		'cat > /tmp/builder-key && chmod 600 /tmp/builder-key && mount --bind /tmp/builder-key /etc/nix/builder-key 2>/dev/null || cp /tmp/builder-key /etc/nix/builder-key' \
 		|| echo "Warning: builder-key copy failed (continuing)"
@@ -93,7 +95,48 @@ rebuild-full-on-phone:
 		|| echo "Warning: kernel source pre-copy skipped (continuing)"
 	ssh -t $(SSH_OPTS) root@localhost \
 		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false --option max-jobs 2 --option cores 4 --option builders "" -L'
-	@printf '\033[33mRun: adb shell reboot   (then make flash-boot if kernel changed)\033[0m\n'
+	@echo "Pushing built closure to homeserver cache..."
+	#TODO copy back to homeserver to nixstore (není dostatek místa)
+	#@ssh $(SSH_OPTS) root@localhost \
+	#	'SYSTEM=$$(readlink -f /nix/var/nix/profiles/system) && \
+	#	 NIX_SSHOPTS="-i /etc/nix/builder-key -o StrictHostKeyChecking=no" \
+	#	 nix copy --to ssh-ng://root@100.64.0.4 $$SYSTEM' \
+	#	|| echo "Warning: cache push failed (non-fatal)"
+	$(MAKE) rebuild-full-on-phone-boot
+	@printf '\033[33mRun: adb shell reboot\033[0m\n'
+
+# Build android-bootimg on phone (kernel already in store = fast), dd to boot_a.
+rebuild-full-on-phone-boot:
+	adb forward tcp:2222 tcp:22
+	ssh -t $(SSH_OPTS) root@localhost \
+		'BOOT=$$(nix build --impure --no-link --print-out-paths --option sandbox false \
+		  "path:/root/phoneputer#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg" \
+		  2>&1 | tail -1) && \
+		 dd if=$$BOOT/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && \
+		 echo "boot_a updated"'
+
+fix-tailscale-phone:
+	adb forward tcp:2222 tcp:22
+	@ssh $(SSH_OPTS) root@localhost 'tailscale status 2>/dev/null | grep -q "^100\."' \
+		&& echo "Tailscale already connected." \
+		|| { \
+		  echo "Tailscale logged out, reconnecting..."; \
+		  ssh $(SSH_OPTS) root@localhost \
+		    'tailscale up --login-server=https://145.239.92.227:8042 --accept-dns=false > /tmp/ts-up.log 2>&1 &'; \
+		  for i in $$(seq 1 15); do \
+		    MKEY=$$(ssh $(SSH_OPTS) root@localhost 'grep -o "mkey:[a-f0-9]*" /tmp/ts-up.log 2>/dev/null'); \
+		    [ -n "$$MKEY" ] && break; \
+		    sleep 1; \
+		  done; \
+		  [ -n "$$MKEY" ] || { echo "ERROR: mkey not found in tailscale output"; exit 1; }; \
+		  echo "Registering $$MKEY on headscale..."; \
+		  OLD_ID=$$(ssh vps "sudo headscale nodes list -o json 2>/dev/null | jq -r '.[] | select(.name==\"nixos-oneplus6\") | .id'"); \
+		  [ -n "$$OLD_ID" ] && ssh vps "sudo headscale nodes delete --identifier $$OLD_ID --force" || true; \
+		  NEW_ID=$$(ssh vps "sudo headscale nodes register --user nixos --key $$MKEY -o json 2>/dev/null | jq -r '.id'"); \
+		  [ -n "$$NEW_ID" ] && ssh vps "sudo headscale nodes rename --identifier $$NEW_ID nixos-oneplus6" || \
+		    ssh vps "sudo headscale nodes register --user nixos --key $$MKEY"; \
+		  echo "Done."; \
+		}
 
 rebuild-full-detach:
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
@@ -128,6 +171,7 @@ build-full-on-homeserver: | $(RESULTS)
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
 		 --option extra-platforms "aarch64-linux armv7l-linux" \
+		 --option sandbox false \
 		 "path:.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
@@ -146,6 +190,7 @@ deploy-full-on-homeserver: | $(RESULTS)
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
 		 --option extra-platforms "aarch64-linux armv7l-linux" \
+		 --option sandbox false \
 		 "path:.#nixosConfigurations.phoneputer-full.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-full') && \

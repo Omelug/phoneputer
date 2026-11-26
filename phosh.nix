@@ -147,7 +147,6 @@
   };
 
   environment.systemPackages = with pkgs; [
-    ccache
     pipewire wireplumber      # camera portal (PipeWire daemon, no audio shims)
     epiphany                  # browser (adaptive, default)
     #firefox-mobile            # Firefox with mobile-config-firefox (touch UI, proper viewport)

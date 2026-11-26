@@ -176,6 +176,14 @@
           modules = baseModules;
         };
 
+        phoneputer-minimal = nixpkgs.lib.nixosSystem {
+          inherit system;
+          specialArgs = { inherit bengalos-firmware sdm845-firmware; };
+          modules = baseModules ++ [
+            ./kernels/minimal-kernel-module.nix
+          ];
+        };
+
         phoneputer-full = nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };

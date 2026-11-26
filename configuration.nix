@@ -279,11 +279,9 @@
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # ccache must be in the RUNNING system (not just the target config) for native on-phone builds.
-  programs.ccache.enable = true;
-  nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" "/var/cache/sccache" ];
+  # sccache for Rust builds (kernel + microhop); cache dir exposed into Nix sandbox.
+  nix.settings.extra-sandbox-paths = [ "/var/cache/sccache" ];
   systemd.tmpfiles.rules = [
-    "d /var/cache/ccache 0770 root nixbld - -"
     "d /var/cache/sccache 0770 root nixbld - -"
   ];
 

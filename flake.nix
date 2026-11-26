@@ -131,7 +131,10 @@
               RUSTC_WRAPPER = "${final.buildPackages.sccache}/bin/sccache";
               SCCACHE_DIR = "/var/cache/sccache";
               RUSTFLAGS = "-C link-arg=-lc -C link-arg=-lgcc";
-              preBuild = "unset ZSTD_SYS_USE_PKG_CONFIG";
+              preBuild = ''
+                unset ZSTD_SYS_USE_PKG_CONFIG
+                export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-unknown-linux-musl -isystem ${crossStatic.stdenv.cc.libc}/include"
+              '';
               buildInputs = with crossStatic; [
                 util-linuxMinimal
                 (e2fsprogs.overrideAttrs (_: { doCheck = false; })).dev

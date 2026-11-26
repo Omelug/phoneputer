@@ -67,15 +67,15 @@ mobile-nixos.kernel-builder {
   patches = [];
   nativeBuildInputs = [ python3 zstd buildPackages.sccache ];
   SCCACHE_DIR = "/var/cache/sccache";
-  # ponytail: symlink approach — kconfig cc-version.sh sees bare "aarch64-...-gcc" (recognized),
-  # but all actual compiler invocations hit sccache transparently via PATH priority.
+  # ponytail: kernel-builder sets CC to an absolute nix store path, so PATH symlinks are ignored.
+  # Override CC via makeFlagsArray in preBuild (runs after configurePhase/kconfig checks,
+  # before actual .c compilation). The wrapper calls sccache with the real compiler as first arg.
   preBuild = ''
-    mkdir -p $TMPDIR/cc-wrappers
-    for suffix in gcc g++; do
-      ln -sf ${buildPackages.sccache}/bin/sccache \
-        $TMPDIR/cc-wrappers/${stdenv.cc.targetPrefix}$suffix
-    done
-    export PATH="$TMPDIR/cc-wrappers:$PATH"
+    mkdir -p "$TMPDIR/cc-wrappers"
+    printf '#!/bin/sh\nexec ${buildPackages.sccache}/bin/sccache ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc "$@"\n' \
+      > "$TMPDIR/cc-wrappers/wrapped-cc"
+    chmod +x "$TMPDIR/cc-wrappers/wrapped-cc"
+    makeFlagsArray+=("CC=$TMPDIR/cc-wrappers/wrapped-cc")
   '';
   installTargets = [];
   postInstall = ''

@@ -6,16 +6,23 @@ ABL GDT corruption (bytes 8192-8195 of userdata on SDM845). The binary was
 missing from the initrd, causing the call to silently fail and the filesystem
 to mount with corruption intact.
 
+pkgs.pkgsStatic.e2fsprogs produces system=aarch64-linux derivations which the
+x86_64 homeserver cannot build (no binfmt). Use pkgsBuildBuild.pkgsCross chain
+instead — same as crossStatic in flake.nix — to get a cross-compiled aarch64
+static binary with system=x86_64-linux.
+
 --- a/modules/initrd-microhop.nix
 +++ b/modules/initrd-microhop.nix
-@@ -128,7 +128,12 @@
+@@ -128,7 +128,13 @@
        ''}
 
        echo "Generating initramfs with microgen..."
 
 +      # e2fsck needed by microhop pre-mount repair (ABL corrupts GDT on every boot).
++      # pkgsBuildBuild.pkgsCross: cross-compile from x86_64 host → aarch64-musl-static.
++      # pkgs.pkgsStatic would create system=aarch64-linux derivations (needs binfmt).
 +      mkdir -p $TMPDIR/rootfs/bin
-+      cp ${pkgs.pkgsStatic.e2fsprogs}/bin/e2fsck $TMPDIR/rootfs/bin/e2fsck
++      cp ${(pkgs.pkgsBuildBuild.pkgsCross.aarch64-multiplatform.pkgsStatic.e2fsprogs.overrideAttrs (_: { doCheck = false; }))}/bin/e2fsck $TMPDIR/rootfs/bin/e2fsck
 +      chmod +x $TMPDIR/rootfs/bin/e2fsck
 +
        MICROGEN_CMD="${cfg.microhop}/bin/microgen new \

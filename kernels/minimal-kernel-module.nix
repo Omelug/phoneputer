@@ -17,10 +17,6 @@
   networking.defaultGateway = "10.66.0.1";
   networking.nameservers = [ "1.1.1.1" ];
 
-  # No wifi → no wifi tools or module loading
-  systemd.services.load-wifi-module.enable = lib.mkForce false;
-  environment.systemPackages = lib.mkForce (with pkgs; [ curl git rsync ]);  # iw removed
-
   # No tests, no docs
   nixpkgs.config.doCheck = false;
   documentation.enable = false;

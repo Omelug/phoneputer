@@ -13,7 +13,7 @@ static binary with system=x86_64-linux.
 
 --- a/modules/initrd-microhop.nix
 +++ b/modules/initrd-microhop.nix
-@@ -128,7 +128,13 @@
+@@ -128,7 +128,14 @@
        ''}
 
        echo "Generating initramfs with microgen..."

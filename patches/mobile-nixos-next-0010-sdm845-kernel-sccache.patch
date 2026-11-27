@@ -1,0 +1,37 @@
+From: phoneputer
+Subject: [PATCH] sdm845-mainline: use sccache for kernel C compilation
+
+Mirror the sccache CC-wrapper from kernels/sdm845-minimal-kernel.nix so the
+full (phoneputer-full) kernel also caches C object compilation in the shared
+/var/cache/sccache. Speeds up both on-phone native rebuilds and cross builds
+on the homeserver.
+---
+ devices/families/sdm845-mainline/kernel/default.nix | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/devices/families/sdm845-mainline/kernel/default.nix b/devices/families/sdm845-mainline/kernel/default.nix
+--- a/devices/families/sdm845-mainline/kernel/default.nix
++++ b/devices/families/sdm845-mainline/kernel/default.nix
+@@ -86,7 +86,19 @@
+ 
+   patches = [];
+ 
+-  nativeBuildInputs = [ buildPackages.python3 buildPackages.zstd ];
++  nativeBuildInputs = [ buildPackages.python3 buildPackages.zstd buildPackages.sccache ];
++
++  SCCACHE_DIR = "/var/cache/sccache";
++  SCCACHE_NO_DAEMON = "1";
++  # sccache CC wrapper: kernel-builder sets CC to an absolute store path, so PATH
++  # symlinks are ignored. Wrap it in preBuild (after kconfig, before .c compile).
++  preBuild = ''
++    mkdir -p "$TMPDIR/cc-wrappers"
++    printf '#!/bin/sh\nexec ${buildPackages.sccache}/bin/sccache ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc "$@"\n' \
++      > "$TMPDIR/cc-wrappers/wrapped-cc"
++    chmod +x "$TMPDIR/cc-wrappers/wrapped-cc"
++    makeFlagsArray+=("CC=$TMPDIR/cc-wrappers/wrapped-cc")
++  '';
+ 
+   # Don't use zinstall, it expects EFI boot files which ARM64 doesn't generate
+   installTargets = [ ];
+--
+2.0.0

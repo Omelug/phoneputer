@@ -74,7 +74,6 @@ max_size = 2G
 ```
 
 V NixOS konfiguraci:
-```nix
 programs.ccache.enable = true;
 nix.settings.extra-sandbox-paths = [ "/var/cache/ccache" ];
 ```

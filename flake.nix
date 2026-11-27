@@ -119,6 +119,7 @@
             # which homeserver (x86_64, no binfmt) cannot build. pkgsCross creates
             # system=x86_64-linux derivations that cross-compile to aarch64-musl-static.
             crossStatic = (nixpkgs.legacyPackages.${builtins.currentSystem}).pkgsCross.aarch64-multiplatform.pkgsStatic;
+            e2fsckStaticPkg = crossStatic.e2fsprogs.overrideAttrs (_: { doCheck = false; });
             patchedMicrohopBin = crossStatic.rustPlatform.buildRustPackage {
               pname = "microhop";
               version = "0.2.1";
@@ -153,14 +154,19 @@
           # aarch64-linux buildInputs (gettext-static, e2fsprogs-static) that homeserver can't build.
           microhop = (microhop.packages.${builtins.currentSystem}.microhop).overrideAttrs (old: {
             MICROHOP_BINARY_PATH = "${patchedMicrohopBin}/bin/microhop";
+            # microgen embeds e2fsck at build time (include_bytes! in rdgen.rs) and
+            # writes it to rootfs/bin/e2fsck during initramfs generation. The upstream
+            # flake builds microgen for the x86_64 host, so without this override the
+            # initrd gets an x86_64 e2fsck → execve on the phone fails with ENOEXEC.
+            E2FSCK_BINARY_PATH = "${e2fsckStaticPkg}/bin/e2fsck";
             preBuild = (old.preBuild or "") + ''
               unset ZSTD_SYS_USE_PKG_CONFIG
             '';
           });
           # aarch64-musl-static e2fsck for the microhop initrd.
           # crossStatic = x86_64→aarch64-musl-static (system=x86_64-linux, buildable on homeserver).
-          # Referenced as pkgs.e2fsckStatic in patch 0007 to avoid pkgsStatic resolution issues.
-          e2fsckStatic = crossStatic.e2fsprogs.overrideAttrs (_: { doCheck = false; });
+          # Used both as microgen's embedded e2fsck and as pkgs.e2fsckStatic in patch 0007.
+          e2fsckStatic = e2fsckStaticPkg;
         })
         (import "${mobile-nixos-src}/overlay/overlay.nix")
       ];

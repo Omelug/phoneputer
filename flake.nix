@@ -206,7 +206,7 @@
           inherit system;
           specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
           modules = baseModules ++ [
-            { nixpkgs.overlays = commonOverlays ++ [ rust-overlay.overlays.default ]; }
+            { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
             ./phosh.nix
           ];
         };

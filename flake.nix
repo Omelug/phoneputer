@@ -98,21 +98,25 @@
           s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
-          # ponytail: several cross-compile failures in mesa for SDM845 (Adreno, not PowerVR/Intel/AMD):
+          # ponytail: cross-compile failures in mesa for SDM845 — guard to aarch64 target only.
+          # Host (x86_64) mesa must NOT be touched: nixpkgs still expects libRusticlOpenCL.so
+          # in the opencl output even when our flag disables it, causing patchelf failure.
           # - imagination/pdsc: pdsc_precomp cross tool missing
           # - gallium-rusticl + teflon: Rust bindgen pulls host glibc, gnu/stubs-32.h missing
-          mesa = prev.mesa.overrideAttrs (old: {
-            mesonFlags = (builtins.map (f:
-              if final.lib.hasPrefix "-Dvulkan-drivers=" f
-              then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
-              else if f == "-Dgallium-rusticl=true" then "-Dgallium-rusticl=false"
-              else if f == "-Dteflon=true" then "-Dteflon=false"
-              else f
-            ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
-            postPatch = (old.postPatch or "") + ''
-              sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
-            '';
-          });
+          mesa = if final.stdenv.hostPlatform.isAarch64
+            then prev.mesa.overrideAttrs (old: {
+              mesonFlags = (builtins.map (f:
+                if final.lib.hasPrefix "-Dvulkan-drivers=" f
+                then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
+                else if f == "-Dgallium-rusticl=true" then "-Dgallium-rusticl=false"
+                else if f == "-Dteflon=true" then "-Dteflon=false"
+                else f
+              ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
+              postPatch = (old.postPatch or "") + ''
+                sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
+              '';
+            })
+            else prev.mesa;
         })
         (final: prev:
           let

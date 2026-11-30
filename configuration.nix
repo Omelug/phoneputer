@@ -278,6 +278,10 @@
   '';
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  nix.settings.substituters = [
+    "https://cache.nixos.org"
+    "ssh-ng://root@100.64.0.4"
+  ];
 
   # sccache for Rust builds (kernel + microhop); cache dir exposed into Nix sandbox.
   nix.settings.extra-sandbox-paths = [ "/var/cache/sccache" "/etc/sccache" ];

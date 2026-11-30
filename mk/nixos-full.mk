@@ -5,6 +5,7 @@ HOMESERVER_DIR ?= /root/phoneputer
 
 .PHONY: build-full build-full-boot flash-full deploy-full deploy-full-kernel deploy-switch-full \
         rebuild-full-on-phone rebuild-full-on-phone-boot rebuild-full-detach rebuild-full-log rebuild-full-wifi \
+        rebuild-minimal-on-homeserver rebuild-full-native \
         build-full-on-homeserver deploy-full-on-homeserver \
         fix-tailscale-phone dependency-graph
 
@@ -110,6 +111,30 @@ rebuild-full-on-phone-boot:
 	 NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$BOOT && \
 	 ssh $(SSH_OPTS) root@localhost \
 	   "dd if=$$BOOT/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && echo 'boot_a updated'"
+
+# Build minimal system on homeserver (cross-compile), flash to phone for testing.
+rebuild-minimal-on-homeserver: | $(RESULTS)
+	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		. $(HOMESERVER):$(HOMESERVER_DIR)/
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		 "path:.#nixosConfigurations.phoneputer-minimal.config.system.build.toplevel" \
+		 --out-link $(HOMESERVER_DIR)/results/result-system-minimal -L'
+	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-minimal') && \
+	 nix copy --from ssh://$(HOMESERVER) $$SYSTEM && \
+	 ln -sf $$SYSTEM $(RESULTS)/result-system-minimal
+
+# Build full system on phone natively (aarch64-linux), fetching from cache.nixos.org and homeserver.
+# Requires: phone booted with minimal, /root/phoneputer synced, tailscale connected to homeserver.
+rebuild-full-native:
+	adb forward tcp:2222 tcp:22
+	ssh $(SSH_OPTS) root@localhost \
+		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-full --impure -L'
+	@echo "Full system rebuilt on phone natively"
 
 fix-tailscale-phone:
 	adb forward tcp:2222 tcp:22

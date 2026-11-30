@@ -100,15 +100,13 @@
           });
           # ponytail: imagination vulkan driver + pdsc require cross tools unavailable in cross-compile; SDM845 uses Adreno
           mesa = prev.mesa.overrideAttrs (old: {
-            mesonFlags = builtins.map (f:
+            mesonFlags = (builtins.map (f:
               if final.lib.hasPrefix "-Dvulkan-drivers=" f
               then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
               else f
-            ) old.mesonFlags;
+            ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
             postPatch = (old.postPatch or "") + ''
-              substituteInPlace src/imagination/pdsc/meson.build \
-                --replace "pdsc_precomp = find_program('pdsc_precomp')" \
-                "pdsc_precomp = disabler()" || true
+              sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
             '';
           });
         })

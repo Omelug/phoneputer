@@ -105,7 +105,7 @@
             mesonFlags = (builtins.map (f:
               if final.lib.hasPrefix "-Dvulkan-drivers=" f
               then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
-              else if f == "-Dgallium-rusticl=true" then "-Dgallium-rusticl=disabled"
+              else if f == "-Dgallium-rusticl=true" then "-Dgallium-rusticl=false"
               else if f == "-Dteflon=true" then "-Dteflon=false"
               else f
             ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];

@@ -129,12 +129,22 @@ rebuild-minimal-on-homeserver: | $(RESULTS)
 	 ln -sf $$SYSTEM $(RESULTS)/result-system-minimal
 
 # Build full system on phone natively (aarch64-linux), fetching from cache.nixos.org and homeserver.
-# Requires: phone booted with minimal, /root/phoneputer synced, tailscale connected to homeserver.
-rebuild-full-native:
+# Requires: phone booted with minimal, tailscale connected to homeserver.
+sync-to-phone:
 	adb forward tcp:2222 tcp:22
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		-e 'ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+		. root@localhost:/root/phoneputer/
+
+rebuild-full-native: sync-to-phone
 	ssh $(SSH_OPTS) root@localhost \
-		'cd /root/phoneputer && nixos-rebuild switch --flake .#phoneputer-full --impure -L'
-	@echo "Full system rebuilt on phone natively"
+		'systemctl reset-failed nixos-rebuild-full 2>/dev/null; \
+		 systemd-run --unit=nixos-rebuild-full --working-directory=/root/phoneputer \
+		 bash -c "/run/current-system/sw/bin/nixos-rebuild switch --flake .#phoneputer-full-native --impure -L --builders \"\" --option sandbox false >/tmp/nixos-rebuild.log 2>&1"'
+	@echo "Build started. Follow with: make rebuild-full-log"
 
 fix-tailscale-phone:
 	adb forward tcp:2222 tcp:22
@@ -176,7 +186,7 @@ rebuild-full-detach:
 	@printf '\033[31mIf kernel changed: boot.img in boot_a is STALE after build. Run: make flash-boot (EDL required)\033[0m\n'
 
 rebuild-full-log:
-	adb shell 'journalctl -fu nixos-rebuild-full'
+	ssh $(SSH_OPTS) root@localhost 'tail -f /tmp/nixos-rebuild.log'
 
 rebuild-full-wifi:
 	@[ -n "$(PHONE_IP)" ] || (echo "ERROR: set PHONE_IP — e.g. make rebuild-full-wifi PHONE_IP=192.168.1.x"; exit 1)

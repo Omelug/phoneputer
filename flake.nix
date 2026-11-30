@@ -98,14 +98,19 @@
           s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
-          # ponytail: imagination vulkan driver requires pdsc_precomp which is unavailable when cross-compiling; SDM845 uses Adreno, not PowerVR
-          #mesa = prev.mesa.overrideAttrs (old: {
-          #  mesonFlags = builtins.map (f:
-          #    if final.lib.hasPrefix "-Dvulkan-drivers=" f
-          #    then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
-          #    else f
-          #  ) old.mesonFlags;
-          #});
+          # ponytail: imagination vulkan driver + pdsc require cross tools unavailable in cross-compile; SDM845 uses Adreno
+          mesa = prev.mesa.overrideAttrs (old: {
+            mesonFlags = builtins.map (f:
+              if final.lib.hasPrefix "-Dvulkan-drivers=" f
+              then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
+              else f
+            ) old.mesonFlags;
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace src/imagination/pdsc/meson.build \
+                --replace "pdsc_precomp = find_program('pdsc_precomp')" \
+                "pdsc_precomp = disabler()" || true
+            '';
+          });
         })
         (final: prev:
           let
@@ -179,8 +184,6 @@
           system.stateVersion = "26.05";
           nixpkgs.overlays = commonOverlays;
           nixpkgs.config.allowUnfree = true;
-          # crossSystem: derivation.system = "x86_64-linux" → homeserver builds natively, no extra-platforms needed
-          nixpkgs.crossSystem = nixpkgs.lib.systems.elaborate "aarch64-linux";
         }
         agenix.nixosModules.default
         ./configuration.nix
@@ -204,6 +207,16 @@
 
         phoneputer-full = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
+          specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
+          modules = baseModules ++ [
+            { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
+            ./phosh.nix
+          ];
+        };
+
+        # ponytail: same modules as phoneputer-full, system=aarch64-linux for native build on phone
+        phoneputer-full-native = nixpkgs.lib.nixosSystem {
+          system = "aarch64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
           modules = baseModules ++ [
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }

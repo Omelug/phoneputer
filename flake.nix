@@ -46,7 +46,6 @@
 
   outputs = { self, nixpkgs, mobile-nixos-next, microhop, bengalos-firmware, sdm845-firmware, rust-overlay, tuxdoctor, agenix, ... }:
     let
-      system = "aarch64-linux";
       # Patch mobile-nixos-next source to fix nixpkgs 2026+ kernel builder breakage.
       mobile-nixos-src = nixpkgs.legacyPackages.${builtins.currentSystem}.applyPatches {
         name = "mobile-nixos-next-patched";
@@ -69,7 +68,7 @@
       commonOverlays = [
         (final: prev: {
           # ponytail: default features include cloud backends (azure, gcs, s3, redis, opendal) — OOMs homeserver linker
-          sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; });
+          sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; buildFeatures = [ "dist-client" "dist-server" ]; });
           # ponytail: DISABLE_GO=ON skips Go codegen that CGo-links with cross-compiler; symbolPrefix=null skips separate symbols runCommand
           # doCheck=false: 5.12.0 renamed check target run_tests → all_tests, nixpkgs still passes run_tests
           aws-lc = (prev.aws-lc.override { symbolPrefix = null; }).overrideAttrs (old: {
@@ -180,7 +179,8 @@
           system.stateVersion = "26.05";
           nixpkgs.overlays = commonOverlays;
           nixpkgs.config.allowUnfree = true;
-          nixpkgs.buildPlatform.system = builtins.currentSystem;
+          # crossSystem: derivation.system = "x86_64-linux" → homeserver builds natively, no extra-platforms needed
+          nixpkgs.crossSystem = nixpkgs.lib.systems.elaborate "aarch64-linux";
         }
         agenix.nixosModules.default
         ./configuration.nix
@@ -189,13 +189,13 @@
     in {
       nixosConfigurations = {
         phoneputer = nixpkgs.lib.nixosSystem {
-          inherit system;
+          system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware; };
           modules = baseModules;
         };
 
         phoneputer-minimal = nixpkgs.lib.nixosSystem {
-          inherit system;
+          system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware; };
           modules = baseModules ++ [
             ./kernels/minimal-kernel-module.nix
@@ -203,7 +203,7 @@
         };
 
         phoneputer-full = nixpkgs.lib.nixosSystem {
-          inherit system;
+          system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
           modules = baseModules ++ [
             { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }

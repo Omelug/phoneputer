@@ -66,7 +66,7 @@ deploy-switch-full: | $(RESULTS)
 	ssh $(SSH_OPTS) root@localhost \
 		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration switch"
 
-# Builds and activates full config directly on the phone (native aarch64 + ccache).
+# Cross-compiles system + bootimg on homeserver (x86_64 → aarch64), deploys to phone via ADB.
 rebuild-full-on-phone:
 	adb forward tcp:2222 tcp:22
 	@KEY=$$(ls ~/.ssh/id_ed25519.pub ~/.ssh/id_rsa.pub 2>/dev/null | head -1) && \
@@ -76,44 +76,40 @@ rebuild-full-on-phone:
 	  adb shell "chmod 600 /root/.ssh/authorized_keys"; \
 	} || echo "Warning: no SSH public key found in ~/.ssh/"
 	ssh $(SSH_OPTS) root@localhost "date -s '$(shell date -u "+%Y-%m-%d %H:%M:%S")'"
-	ssh $(SSH_OPTS) root@localhost \
-		'mkdir -p /root/.ssh && echo "100.64.0.4 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICODKkpl4o6zTPC8bxSay3h+2XhmIKmMfvb9O+MKpWk6" > /root/.ssh/known_hosts && chmod 600 /root/.ssh/known_hosts'
-	@sudo cat /etc/nix/builder-key | ssh $(SSH_OPTS) root@localhost \
-		'cat > /tmp/builder-key && chmod 600 /tmp/builder-key && mount --bind /tmp/builder-key /etc/nix/builder-key 2>/dev/null || cp /tmp/builder-key /etc/nix/builder-key' \
-		|| echo "Warning: builder-key copy failed (continuing)"
-	ssh $(SSH_OPTS) root@localhost \
-		'umount /root/phoneputer 2>/dev/null; mkdir -p /root/phoneputer && mount -t tmpfs tmpfs /root/phoneputer'
-	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \
-		| ssh $(SSH_OPTS) root@localhost \
-		'cd /root/phoneputer && tar -xzf -'
-	# Pre-copy kernel source from laptop to phone: fixed-output fetches always run locally in Nix,
-	# so the phone must download the kernel tarball itself — pre-copy avoids mirror reachability issues.
-	@KSRC=$$(nix build --impure --no-link --print-out-paths \
-		'.#nixosConfigurations.phoneputer-full.config.boot.kernelPackages.kernel.src' 2>/dev/null) && \
-		[ -n "$$KSRC" ] && \
-		NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$KSRC \
-		|| echo "Warning: kernel source pre-copy skipped (continuing)"
-	ssh -t $(SSH_OPTS) root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false --option max-jobs 2 --option cores 4 --option extra-substituters "ssh-ng://root@100.64.0.4?ssh-key=/etc/nix/builder-key" --option extra-trusted-substituters "ssh-ng://root@100.64.0.4" -L'
-	@echo "Pushing built closure to homeserver cache..."
-	#TODO copy back to homeserver to nixstore (není dostatek místa)
-	#@ssh $(SSH_OPTS) root@localhost \
-	#	'SYSTEM=$$(readlink -f /nix/var/nix/profiles/system) && \
-	#	 NIX_SSHOPTS="-i /etc/nix/builder-key -o StrictHostKeyChecking=no" \
-	#	 nix copy --to ssh-ng://root@100.64.0.4 $$SYSTEM' \
-	#	|| echo "Warning: cache push failed (non-fatal)"
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		. $(HOMESERVER):$(HOMESERVER_DIR)/
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		 --option extra-platforms "" \
+		 --option sandbox false \
+		 "path:.#nixosConfigurations.phoneputer-full.config.system.build.toplevel" \
+		 --out-link $(HOMESERVER_DIR)/results/result-system-full -L'
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --no-link \
+		 --option extra-platforms "" \
+		 --option sandbox false \
+		 "path:.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg" \
+		 --out-link $(HOMESERVER_DIR)/results/result-bootimg -L'
+	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-full') && \
+	 nix copy --from ssh://$(HOMESERVER) $$SYSTEM && \
+	 NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$SYSTEM && \
+	 ssh $(SSH_OPTS) root@localhost \
+	 	"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
 	$(MAKE) rebuild-full-on-phone-boot
 	@printf '\033[33mRun: adb shell reboot\033[0m\n'
 
-# Build android-bootimg on phone (kernel already in store = fast), dd to boot_a.
+# Flash bootimg (cross-compiled on homeserver) to phone's boot_a.
 rebuild-full-on-phone-boot:
 	adb forward tcp:2222 tcp:22
-	ssh -t $(SSH_OPTS) root@localhost \
-		'BOOT=$$(nix build --impure --no-link --print-out-paths --option sandbox false \
-		  "path:/root/phoneputer#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg" \
-		  2>&1 | tail -1) && \
-		 dd if=$$BOOT/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && \
-		 echo "boot_a updated"'
+	@BOOT=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-bootimg 2>/dev/null') && \
+	 [ -n "$$BOOT" ] || { echo "ERROR: no result-bootimg on homeserver — run rebuild-full-on-phone first"; exit 1; }; \
+	 nix copy --from ssh://$(HOMESERVER) $$BOOT && \
+	 NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$BOOT && \
+	 ssh $(SSH_OPTS) root@localhost \
+	   "dd if=$$BOOT/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && echo 'boot_a updated'"
 
 fix-tailscale-phone:
 	adb forward tcp:2222 tcp:22
@@ -172,13 +168,13 @@ rebuild-full-wifi:
 build-full-on-homeserver: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
 	rsync -a --delete \
-		--exclude='.claude' --exclude='external' \
-		--exclude='mobile-nixos' --exclude='results' \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 --option extra-platforms "aarch64-linux armv7l-linux" \
+		 --option extra-platforms "" \
 		 --option sandbox false \
 		 "path:.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
@@ -191,13 +187,13 @@ build-full-on-homeserver: | $(RESULTS)
 deploy-full-on-homeserver: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
 	rsync -a --delete \
-		--exclude='.claude' --exclude='external' \
-		--exclude='mobile-nixos' --exclude='results' \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 --option extra-platforms "aarch64-linux armv7l-linux" \
+		 --option extra-platforms "" \
 		 --option sandbox false \
 		 "path:.#nixosConfigurations.phoneputer-full.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full -L'

@@ -280,10 +280,20 @@
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
   # sccache for Rust builds (kernel + microhop); cache dir exposed into Nix sandbox.
-  nix.settings.extra-sandbox-paths = [ "/var/cache/sccache" ];
+  nix.settings.extra-sandbox-paths = [ "/var/cache/sccache" "/etc/sccache" ];
   systemd.tmpfiles.rules = [
     "d /var/cache/sccache 0770 root nixbld - -"
   ];
+  environment.etc."sccache/config".text = ''
+    [dist]
+    scheduler_url = "http://100.64.0.4:10600"
+    cache_dir = "/tmp/sccache-toolchains"
+    toolchain_cache_size = 5368709120
+
+    [dist.auth]
+    type = "DANGEROUSLY_INSECURE"
+  '';
+  environment.variables.SCCACHE_CONF = "/etc/sccache/config";
 
   # Remote builders — active on both minimal and full so rebuild-full-on-phone works
   # from minimal. Requires /etc/nix/builder-key on the phone:

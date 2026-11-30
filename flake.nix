@@ -98,11 +98,15 @@
           s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
-          # ponytail: imagination vulkan driver + pdsc require cross tools unavailable in cross-compile; SDM845 uses Adreno
+          # ponytail: several cross-compile failures in mesa for SDM845 (Adreno, not PowerVR/Intel/AMD):
+          # - imagination/pdsc: pdsc_precomp cross tool missing
+          # - gallium-rusticl + teflon: Rust bindgen pulls host glibc, gnu/stubs-32.h missing
           mesa = prev.mesa.overrideAttrs (old: {
             mesonFlags = (builtins.map (f:
               if final.lib.hasPrefix "-Dvulkan-drivers=" f
               then builtins.replaceStrings [",imagination" "imagination,"] ["" ""] f
+              else if f == "-Dgallium-rusticl=true" then "-Dgallium-rusticl=disabled"
+              else if f == "-Dteflon=true" then "-Dteflon=false"
               else f
             ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
             postPatch = (old.postPatch or "") + ''

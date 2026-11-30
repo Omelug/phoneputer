@@ -100,9 +100,12 @@
           });
           # ponytail: cross-compile failures in mesa for SDM845 — guard to aarch64 target only.
           # Host (x86_64) mesa must NOT be touched: nixpkgs still expects libRusticlOpenCL.so
-          # in the opencl output even when our flag disables it, causing patchelf failure.
+          # in the opencl output even when rusticl is disabled, causing patchelf failure.
           # - imagination/pdsc: pdsc_precomp cross tool missing
-          # - gallium-rusticl + teflon: Rust bindgen pulls host glibc, gnu/stubs-32.h missing
+          # - gallium-rusticl + teflon: not needed on mobile, keep disabled
+          # - NIR rust bindings (mesa 26.3+): bindgen targets aarch64 → host x86_64 glibc
+          #   stubs.h hits the else-branch → includes stubs-32.h which doesn't exist in
+          #   NixOS x86_64 glibc-dev. Fix: fake empty stubs-32.h via BINDGEN_EXTRA_CLANG_ARGS.
           mesa = if final.stdenv.hostPlatform.isAarch64
             then prev.mesa.overrideAttrs (old: {
               mesonFlags = (builtins.map (f:
@@ -114,6 +117,11 @@
               ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
               postPatch = (old.postPatch or "") + ''
                 sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
+              '';
+              preBuild = (old.preBuild or "") + ''
+                mkdir -p $TMPDIR/gnu-stubs/gnu
+                touch $TMPDIR/gnu-stubs/gnu/stubs-32.h
+                export BINDGEN_EXTRA_CLANG_ARGS="''${BINDGEN_EXTRA_CLANG_ARGS:-} -I$TMPDIR/gnu-stubs"
               '';
             })
             else prev.mesa;

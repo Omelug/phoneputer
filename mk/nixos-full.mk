@@ -94,7 +94,7 @@ rebuild-full-on-phone:
 		NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$KSRC \
 		|| echo "Warning: kernel source pre-copy skipped (continuing)"
 	ssh -t $(SSH_OPTS) root@localhost \
-		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false --option max-jobs 2 --option cores 4 --option builders "" -L'
+		'cd /root/phoneputer && systemd-inhibit --what=sleep:idle --who=nixos-rebuild --why="NixOS rebuild" nixos-rebuild boot --flake .#phoneputer-full --impure --option sandbox false --option max-jobs 2 --option cores 4 --option extra-substituters "ssh-ng://root@100.64.0.4?ssh-key=/etc/nix/builder-key" --option extra-trusted-substituters "ssh-ng://root@100.64.0.4" -L'
 	@echo "Pushing built closure to homeserver cache..."
 	#TODO copy back to homeserver to nixstore (není dostatek místa)
 	#@ssh $(SSH_OPTS) root@localhost \
@@ -137,6 +137,14 @@ fix-tailscale-phone:
 		    ssh vps "sudo headscale nodes register --user nixos --key $$MKEY"; \
 		  echo "Done."; \
 		}
+	@echo "Regenerating pre-auth key for future boots..."
+	@NEW_AUTHKEY=$$(ssh vps "sudo headscale preauthkeys create --user nixos --reusable --expiration 90d -o json 2>/dev/null | jq -r '.key'") && \
+	  [ -n "$$NEW_AUTHKEY" ] || { echo "ERROR: failed to generate pre-auth key"; exit 1; }; \
+	  printf '%s' "$$NEW_AUTHKEY" > /tmp/ts-authkey-new && \
+	  cd secrets && EDITOR="cp /tmp/ts-authkey-new" nix run github:ryantm/agenix -- -e tailscale-authkey.age && cd .. && \
+	  rm -f /tmp/ts-authkey-new && \
+	  git add secrets/tailscale-authkey.age && \
+	  echo "Updated tailscale-authkey.age — commit + rebuild to apply on next boot"
 
 rebuild-full-detach:
 	tar -czf - --exclude='.git' --exclude='.claude' --exclude='external' --exclude='mobile-nixos' --exclude='results' --exclude='*.img' --exclude='*.xml' . \

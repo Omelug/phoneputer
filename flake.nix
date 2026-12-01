@@ -168,6 +168,14 @@
               sed -i "s/meson.get_external_property('rust_target')/'${final.stdenv.hostPlatform.config}'/" meson.build || true
             '';
           });
+          # ponytail: rygel 46.0 cross-build: tests/object-creator/test.vala needs gupnp-av-1.0 vapi,
+          # which gupnp-av doesn't install during cross (introspection+vapi disabled). Main rygel lib
+          # compiles fine without it ([7/440] succeeds). Strip the tests subdir to skip test compilation.
+          rygel = prev.rygel.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i "/subdir('tests')/d" meson.build || true
+            '';
+          });
           power-profiles-daemon = prev.power-profiles-daemon.overrideAttrs (old: {
             mesonFlags = (builtins.filter
               (f: !(final.lib.hasPrefix "-Dzshcomp=" f))

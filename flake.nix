@@ -326,13 +326,10 @@
         ./firmware.nix
       ];
     in {
+      # Cross-compiled (x86_64 → aarch64) — built on homeserver.
+      # native-configs.nix has the aarch64-native variants for building directly on the phone.
       nixosConfigurations = {
-        phoneputer = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-          specialArgs = { inherit bengalos-firmware sdm845-firmware; };
-          modules = baseModules;
-        };
-
+        # Minimal kernel, no Phosh — for quick kernel iteration / testing.
         phoneputer-minimal = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware; };
@@ -341,6 +338,15 @@
           ];
         };
 
+        # Full kernel, no Phosh — bootstrap image for first flash.
+        # After flashing: nixos-rebuild switch .#phoneputer-full-native on the phone.
+        phoneputer-bootstrap = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          specialArgs = { inherit bengalos-firmware sdm845-firmware; };
+          modules = baseModules;
+        };
+
+        # Full kernel + Phosh — cross-compiled on homeserver.
         phoneputer-full = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
@@ -349,16 +355,8 @@
             ./phosh.nix
           ];
         };
-
-        # ponytail: same modules as phoneputer-full, system=aarch64-linux for native build on phone
-        phoneputer-full-native = nixpkgs.lib.nixosSystem {
-          system = "aarch64-linux";
-          specialArgs = { inherit bengalos-firmware sdm845-firmware tuxdoctor; };
-          modules = baseModules ++ [
-            { nixpkgs.overlays = [ rust-overlay.overlays.default ]; }
-            ./phosh.nix
-          ];
-        };
-      };
+      } // (import ./native-configs.nix {
+        inherit nixpkgs bengalos-firmware sdm845-firmware tuxdoctor rust-overlay baseModules;
+      });
     };
 }

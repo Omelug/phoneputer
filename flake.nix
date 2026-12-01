@@ -69,9 +69,10 @@
         (final: prev: {
           # ponytail: default features include cloud backends (azure, gcs, s3, redis, opendal) — OOMs homeserver linker
           sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; buildFeatures = [ "dist-client" "dist-server" ]; });
-          # ponytail: gupnp-av tries to download gi-docgen as a meson wrap subproject — blocked by Nix sandbox in cross-builds
+          # ponytail: gupnp-av tries to fetch gi-docgen wrap subproject — blocked by Nix sandbox in cross-builds.
+          # introspection pulls in gi-docgen; vapi requires introspection. Disable both.
           gupnp-av = prev.gupnp-av.overrideAttrs (old: {
-            mesonFlags = (old.mesonFlags or []) ++ [ "-Ddocumentation=disabled" ];
+            mesonFlags = (old.mesonFlags or []) ++ [ "-Dintrospection=false" "-Dvapi=false" ];
           });
           # ponytail: DISABLE_GO=ON skips Go codegen that CGo-links with cross-compiler; symbolPrefix=null skips separate symbols runCommand
           # doCheck=false: 5.12.0 renamed check target run_tests → all_tests, nixpkgs still passes run_tests

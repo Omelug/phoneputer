@@ -10,7 +10,7 @@ build-minimal: | $(RESULTS)
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && NIX_REMOTE=daemon nix build --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-minimal.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
@@ -25,7 +25,7 @@ deploy-minimal: | $(RESULTS)
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && NIX_REMOTE=daemon nix build --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-minimal.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-minimal -L'
 	adb forward tcp:2222 tcp:22

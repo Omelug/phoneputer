@@ -25,7 +25,7 @@ build-full-kernel: | $(RESULTS)
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && NIX_REMOTE=daemon nix build --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-full-kernel.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
@@ -42,7 +42,7 @@ build-full-kernel-on-homeserver: | $(RESULTS)
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && NIX_REMOTE=daemon nix build --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-full-kernel.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full-kernel -L'
 
@@ -54,7 +54,7 @@ build-full-kernel-bootimg:
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && NIX_REMOTE=daemon nix build --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-full-kernel.config.mobile.outputs.android.android-bootimg" \
 		 --out-link $(HOMESERVER_DIR)/results/result-bootimg-full-kernel -L'
 

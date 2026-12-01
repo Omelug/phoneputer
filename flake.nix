@@ -115,7 +115,7 @@
                 destination = "/bin/bindgen";
                 executable = true;
                 text = ''
-                  #!/usr/bin/env python3
+                  #!${final.buildPackages.python3}/bin/python3
                   import sys, os
                   args = sys.argv[1:]
                   fixed = ["-I${final.glibc.dev}/include" if (a.startswith("-I/nix/store") and "glibc" in a) else a for a in args]

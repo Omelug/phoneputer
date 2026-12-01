@@ -119,11 +119,7 @@
               ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
               postPatch = (old.postPatch or "") + ''
                 sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
-              '';
-              postConfigure = (old.postConfigure or "") + ''
-                find . -name "*.ninja" -exec sed -i \
-                  "s|-I/nix/store/[a-z0-9]*-glibc-[0-9][^/]*/include|-I${final.glibc.dev}/include|g" \
-                  {} \; 2>/dev/null || true
+                sed -i "s|c_args : \[|c_args : ['-I${final.glibc.dev}/include',|" src/compiler/rust/meson.build || true
               '';
             })
             else prev.mesa;

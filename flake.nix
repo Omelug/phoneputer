@@ -154,8 +154,23 @@
           # Fix: remove the argparse-manpage man-page generation from src/meson.build.
           # ponytail: gst-thumbnailers 1.1.0 cross-build: meson calls cargo without --target, so cargo
           # defaults to the host (x86_64) but pkg-config supplies aarch64 -L paths → linker fails.
-          # Fix: set CARGO_BUILD_TARGET + the aarch64 linker so cargo compiles for the right target.
+          # With CARGO_BUILD_TARGET set, cargo emits to cargo-target/<triple>/release/ not cargo-target/release/.
+          # Fix: set env vars + patch meson.build cp paths to include the target triple subdir.
           gst-thumbnailers = prev.gst-thumbnailers.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i "s|cargo-target/release/|cargo-target/${final.stdenv.hostPlatform.config}/release/|g" meson.build || true
+            '';
+            preConfigure = (old.preConfigure or "") + ''
+              export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
+            '';
+          });
+          # ponytail: gnome-tour 50.0 cross-build: same cargo/CARGO_BUILD_TARGET issue as gst-thumbnailers.
+          # Binary ends up in src/<triple>/release/ not src/release/; patch meson.build accordingly.
+          gnome-tour = prev.gnome-tour.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i "s|/release/gnome-tour|/${final.stdenv.hostPlatform.config}/release/gnome-tour|g" meson.build || true
+            '';
             preConfigure = (old.preConfigure or "") + ''
               export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
               export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"

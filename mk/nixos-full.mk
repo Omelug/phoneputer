@@ -7,6 +7,7 @@ HOMESERVER_DIR ?= /root/phoneputer
         rebuild-full-on-phone rebuild-full-on-phone-boot rebuild-full-detach rebuild-full-log rebuild-full-wifi \
         rebuild-minimal-on-homeserver rebuild-full-native \
         build-full-on-homeserver deploy-full-on-homeserver \
+        build-native-boot build-native-boot-log fetch-native-boot write-native-boot \
         fix-tailscale-phone dependency-graph
 
 build-full: | $(RESULTS)
@@ -145,6 +146,36 @@ rebuild-full-native: sync-to-phone
 		 systemd-run --unit=nixos-rebuild-full --working-directory=/root/phoneputer \
 		 bash -c "/run/current-system/sw/bin/nixos-rebuild switch --flake .#phoneputer-full-native --impure -L --builders \"\" --option sandbox false >/tmp/nixos-rebuild.log 2>&1"'
 	@echo "Build started. Follow with: make rebuild-full-log"
+
+# Build boot.img natively on phone (aarch64), detached. Kernel compile takes 1-3h first time.
+# Workflow: build-native-boot → write-native-boot (dd to boot_a, no EDL) → reboot → rebuild-full-native
+build-native-boot: sync-to-phone
+	ssh $(SSH_OPTS) root@localhost \
+		'systemctl reset-failed nixos-build-bootimg 2>/dev/null; \
+		 systemd-run --unit=nixos-build-bootimg --working-directory=/root/phoneputer \
+		 bash -c "/run/current-system/sw/bin/nix build --impure --option sandbox false --builders \"\" \
+		   .#nixosConfigurations.phoneputer-full-native.config.mobile.outputs.android.android-bootimg \
+		   --out-link results/result-bootimg >/tmp/nixos-bootimg.log 2>&1"'
+	@echo "Boot.img build started. Follow: make build-native-boot-log"
+
+build-native-boot-log:
+	ssh $(SSH_OPTS) root@localhost 'tail -f /tmp/nixos-bootimg.log'
+
+# Copy completed native boot.img from phone to laptop (for EDL flash or backup).
+fetch-native-boot: | $(RESULTS)
+	@BOOT=$$(ssh $(SSH_OPTS) root@localhost 'readlink -f /root/phoneputer/results/result-bootimg 2>/dev/null') && \
+	[ -n "$$BOOT" ] || { echo "ERROR: no result-bootimg — run build-native-boot first"; exit 1; }; \
+	NIX_SSHOPTS="$(SSH_OPTS)" nix copy --from ssh://root@localhost $$BOOT && \
+	ln -sf $$BOOT $(RESULTS)/result-boot-full && \
+	echo "Fetched: $$BOOT"
+
+# Flash native boot.img to boot_a directly on phone (no EDL needed, phone must be running NixOS).
+write-native-boot:
+	@ssh $(SSH_OPTS) root@localhost \
+		'BOOT=$$(readlink -f /root/phoneputer/results/result-bootimg 2>/dev/null) && \
+		[ -n "$$BOOT" ] || { echo "ERROR: no result-bootimg — run build-native-boot first"; exit 1; }; \
+		dd if=$$BOOT/boot.img of=/dev/disk/by-partlabel/boot_a bs=1M && echo "boot_a updated"'
+	@echo "Done. Reboot: adb shell reboot"
 
 fix-tailscale-phone:
 	adb forward tcp:2222 tcp:22

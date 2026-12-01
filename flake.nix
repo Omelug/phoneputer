@@ -152,6 +152,15 @@
           # on powerprofilesctl (a Python script that imports gi.repository at import time).
           # gi.repository is not available in the BUILD Python env → fails with status 1.
           # Fix: remove the argparse-manpage man-page generation from src/meson.build.
+          # ponytail: gst-thumbnailers 1.1.0 cross-build: meson calls cargo without --target, so cargo
+          # defaults to the host (x86_64) but pkg-config supplies aarch64 -L paths → linker fails.
+          # Fix: set CARGO_BUILD_TARGET + the aarch64 linker so cargo compiles for the right target.
+          gst-thumbnailers = prev.gst-thumbnailers.overrideAttrs (old: {
+            preConfigure = (old.preConfigure or "") + ''
+              export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
+            '';
+          });
           # ponytail: glycin-thumbnailer 2.2.1 meson.build:31 calls meson.get_external_property('rust_target')
           # but nixpkgs cross-file doesn't set rust_target — substitute the host platform triple directly.
           glycin-thumbnailer = prev.glycin-thumbnailer.overrideAttrs (old: {

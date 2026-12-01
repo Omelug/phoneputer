@@ -69,13 +69,16 @@
         (final: prev: {
           # ponytail: default features include cloud backends (azure, gcs, s3, redis, opendal) — OOMs homeserver linker
           sccache = prev.sccache.overrideAttrs (_: { cargoBuildNoDefaultFeatures = true; buildFeatures = [ "dist-client" "dist-server" ]; });
-          # ponytail: ministream: nixpkgs sets -Dintrospection=enabled but meson's
-          # feature.require(can_run_host_binaries()) fails in cross-build (no binfmt QEMU).
-          # auto → require(false) silently disables introspection instead of erroring.
+          # ponytail: ministream cross-build: .require(can_run_host_binaries()) errors because
+          # can_run_host_binaries()=false without binfmt QEMU on homeserver. Remove the guard so
+          # find_program runs normally (gobject-introspection-wrapped is in nativeBuildInputs).
           ministream = prev.ministream.overrideAttrs (old: {
             mesonFlags = builtins.map
               (f: if f == "-Dintrospection=enabled" then "-Dintrospection=auto" else f)
               (old.mesonFlags or []);
+            postPatch = (old.postPatch or "") + ''
+              sed -i 's/\.require(meson\.can_run_host_binaries())//' meson.build || true
+            '';
           });
           # ponytail: gupnp-av cross-build failures:
           # 1. doc/meson.build references gupnp_av_gir (only defined with introspection=true) → skip doc subdir

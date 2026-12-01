@@ -29,7 +29,7 @@ build-full-kernel: | $(RESULTS)
 		 "path:.#nixosConfigurations.nixos-full-kernel.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
-	 nix copy --from ssh://$(HOMESERVER) $$STORE && \
+	 nix copy --no-check-sigs --from ssh://$(HOMESERVER) $$STORE && \
 	 ln -sf $$STORE $(RESULT_MOBILE)
 	$(MAKE) symlinks
 

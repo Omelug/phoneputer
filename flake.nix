@@ -83,14 +83,23 @@
           # ponytail: gupnp-av cross-build failures:
           # 1. doc/meson.build references gupnp_av_gir (only defined with introspection=true) → skip doc subdir
           # 2. nixpkgs declares a devdoc output that's never created when docs are disabled → mkdir it
+          # 3. vapi is generated from gir (can't run aarch64 binary on x86_64 for gir-scanner), so disable
+          #    for aarch64 cross. Copy the architecture-independent vapi from native (x86_64) gupnp-av.dev
+          #    so downstream Vala consumers (rygel) can find gupnp-av-1.0.vapi.
           gupnp-av = prev.gupnp-av.overrideAttrs (old: {
-            mesonFlags = (old.mesonFlags or []) ++ [ "-Dintrospection=false" "-Dvapi=false" ];
+            mesonFlags = (old.mesonFlags or []) ++
+              (if final.stdenv.hostPlatform.isAarch64
+               then [ "-Dintrospection=false" "-Dvapi=false" ]
+               else []);
             postPatch = (old.postPatch or "") + ''
               sed -i "/subdir('doc')/d" meson.build || true
             '';
             postInstall = (old.postInstall or "") + ''
               mkdir -p $devdoc
-            '';
+            '' + (if final.stdenv.hostPlatform.isAarch64 then ''
+              mkdir -p $dev/share/vala/vapi
+              cp ${final.buildPackages.gupnp-av.dev}/share/vala/vapi/gupnp-av* $dev/share/vala/vapi/ 2>/dev/null || true
+            '' else "");
           });
           # ponytail: DISABLE_GO=ON skips Go codegen that CGo-links with cross-compiler; symbolPrefix=null skips separate symbols runCommand
           # doCheck=false: 5.12.0 renamed check target run_tests → all_tests, nixpkgs still passes run_tests
@@ -155,25 +164,30 @@
           # ponytail: gst-thumbnailers 1.1.0 cross-build: meson calls cargo without --target, so cargo
           # defaults to the host (x86_64) but pkg-config supplies aarch64 -L paths → linker fails.
           # With CARGO_BUILD_TARGET set, cargo emits to cargo-target/<triple>/release/ not cargo-target/release/.
-          # Fix: set env vars + patch meson.build cp paths to include the target triple subdir.
+          # Meson constructs the path via variables so sed on meson.build doesn't match — instead
+          # create a symlink cargo-target/release → <triple>/release in preBuild (after meson setup,
+          # before ninja) so cp cargo-target/release/<binary> resolves correctly.
           gst-thumbnailers = prev.gst-thumbnailers.overrideAttrs (old: {
-            postPatch = (old.postPatch or "") + ''
-              sed -i "s|cargo-target/release/|cargo-target/${final.stdenv.hostPlatform.config}/release/|g" meson.build || true
-            '';
             preConfigure = (old.preConfigure or "") + ''
               export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
               export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
+            '';
+            preBuild = (old.preBuild or "") + ''
+              mkdir -p cargo-target
+              ln -sfn ${final.stdenv.hostPlatform.config}/release cargo-target/release
             '';
           });
           # ponytail: gnome-tour 50.0 cross-build: same cargo/CARGO_BUILD_TARGET issue as gst-thumbnailers.
-          # Binary ends up in src/<triple>/release/ not src/release/; patch meson.build accordingly.
+          # --target-dir is build/src; binary ends up at src/<triple>/release/; cp uses src/release/.
+          # Same fix: symlink src/release → <triple>/release in preBuild.
           gnome-tour = prev.gnome-tour.overrideAttrs (old: {
-            postPatch = (old.postPatch or "") + ''
-              sed -i "s|/release/gnome-tour|/${final.stdenv.hostPlatform.config}/release/gnome-tour|g" meson.build || true
-            '';
             preConfigure = (old.preConfigure or "") + ''
               export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
               export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
+            '';
+            preBuild = (old.preBuild or "") + ''
+              mkdir -p src
+              ln -sfn ${final.stdenv.hostPlatform.config}/release src/release
             '';
           });
           # ponytail: glycin-thumbnailer 2.2.1 meson.build:31 calls meson.get_external_property('rust_target')

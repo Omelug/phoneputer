@@ -146,6 +146,16 @@
                   -e "s|c_args : \[|c_args : ['-I${final.glibc.dev}/include',|g" \
                   -e "s|c_args: \[|c_args: ['-I${final.glibc.dev}/include',|g" || true
               '';
+              # ponytail: postFixup has an explicit patchelf call on $opencl/lib/libRusticlOpenCL.so
+              # and postInstall creates rusticl.icd pointing to it. Both fail when rusticl=false.
+              postInstall = builtins.replaceStrings
+                [ ''echo $opencl/lib/libRusticlOpenCL.so > $opencl/etc/OpenCL/vendors/rusticl.icd'' ]
+                [ ''# rusticl disabled'' ]
+                (old.postInstall or "");
+              postFixup = builtins.replaceStrings
+                [ "$opencl/lib/libRusticlOpenCL.so" ]
+                [ "" ]
+                (old.postFixup or "");
             })
             else prev.mesa;
         })

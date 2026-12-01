@@ -164,30 +164,28 @@
           # ponytail: gst-thumbnailers 1.1.0 cross-build: meson calls cargo without --target, so cargo
           # defaults to the host (x86_64) but pkg-config supplies aarch64 -L paths → linker fails.
           # With CARGO_BUILD_TARGET set, cargo emits to cargo-target/<triple>/release/ not cargo-target/release/.
-          # Meson constructs the path via variables so sed on meson.build doesn't match — instead
-          # create a symlink cargo-target/release → <triple>/release in preBuild (after meson setup,
-          # before ninja) so cp cargo-target/release/<binary> resolves correctly.
+          # Meson constructs the path via variables (sed meson.build doesn't match). Cargo also creates
+          # cargo-target/release/ itself for host artifacts → symlink conflicts. Solution: patch the
+          # generated build.ninja in preBuild where paths are fully expanded.
           gst-thumbnailers = prev.gst-thumbnailers.overrideAttrs (old: {
             preConfigure = (old.preConfigure or "") + ''
               export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
               export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
             '';
             preBuild = (old.preBuild or "") + ''
-              mkdir -p cargo-target
-              ln -sfn ${final.stdenv.hostPlatform.config}/release cargo-target/release
+              sed -i "s|cargo-target/release/|cargo-target/${final.stdenv.hostPlatform.config}/release/|g" build.ninja || true
             '';
           });
-          # ponytail: gnome-tour 50.0 cross-build: same cargo/CARGO_BUILD_TARGET issue as gst-thumbnailers.
-          # --target-dir is build/src; binary ends up at src/<triple>/release/; cp uses src/release/.
-          # Same fix: symlink src/release → <triple>/release in preBuild.
+          # ponytail: gnome-tour 50.0 cross-build: same cargo/CARGO_BUILD_TARGET issue.
+          # --target-dir is build/src; binary at src/<triple>/release/; cp uses src/release/.
+          # Same fix: patch build.ninja after meson setup.
           gnome-tour = prev.gnome-tour.overrideAttrs (old: {
             preConfigure = (old.preConfigure or "") + ''
               export CARGO_BUILD_TARGET="${final.stdenv.hostPlatform.config}"
               export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="${final.stdenv.cc}/bin/${final.stdenv.hostPlatform.config}-cc"
             '';
             preBuild = (old.preBuild or "") + ''
-              mkdir -p src
-              ln -sfn ${final.stdenv.hostPlatform.config}/release src/release
+              sed -i "s|src/release/gnome-tour|src/${final.stdenv.hostPlatform.config}/release/gnome-tour|g" build.ninja || true
             '';
           });
           # ponytail: glycin-thumbnailer 2.2.1 meson.build:31 calls meson.get_external_property('rust_target')

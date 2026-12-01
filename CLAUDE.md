@@ -95,10 +95,10 @@ Ccache cache kernel buildů (ne Nix store) – Nix sandbox to jinak nedovolí, p
 
 ```bash
 # Bezpečný způsob – aplikuje při rebootu, SSH výpadek nevadí:
-nixos-rebuild boot --flake .#phoneputer-full
+nixos-rebuild boot --flake .#nixos-full
 
 # Testování bez trvalé změny:
-nixos-rebuild test --flake .#phoneputer-full
+nixos-rebuild test --flake .#nixos-full
 
 # Rollback na předchozí generaci:
 nixos-rebuild switch --rollback

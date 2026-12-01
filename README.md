@@ -26,9 +26,9 @@ Most packages (webkitgtk, mesa, etc.) are available in the official binary cache
 | Config | Build where | Contents |
 |---|---|---|
 | `phoneputer-minimal` | homeserver (cross) | minimal kernel, SSH + USB |
-| `phoneputer-full-kernel` | homeserver (cross) | full kernel, SSH + USB, no Phosh |
+| `nixos-full-kernel` | homeserver (cross) | full kernel, SSH + USB, no Phosh |
 | `nixos-full` | homeserver (cross) | full kernel + Phosh |
-| `phoneputer-full-kernel-native` | phone (native) | full kernel, SSH + USB, no Phosh |
+| `nixos-full-kernel-native` | phone (native) | full kernel, SSH + USB, no Phosh |
 | `nixos-full-native` | phone (native) | full kernel + Phosh |
 
 ## See also

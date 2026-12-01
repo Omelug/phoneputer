@@ -340,7 +340,7 @@
 
         # Full kernel, no Phosh — full-kernel image for first flash.
         # After flashing: nixos-rebuild switch .#nixos-full-native on the phone.
-        phoneputer-full-kernel = nixpkgs.lib.nixosSystem {
+        nixos-full-kernel = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware; };
           modules = baseModules;

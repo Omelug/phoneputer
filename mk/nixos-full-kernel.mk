@@ -1,4 +1,4 @@
-## NixOS full-kernel variant (phoneputer-full-kernel): full kernel, SSH + USB, no Phosh.
+## NixOS full-kernel variant (nixos-full-kernel): full kernel, SSH + USB, no Phosh.
 ## Cross-compile on homeserver → flash → then run nixos-rebuild-native for Phosh.
 ## Most packages downloaded from cache.nixos.org; only custom kernel built locally.
 ##
@@ -16,7 +16,7 @@ HOMESERVER_DIR ?= /root/phoneputer
         sync-to-phone rebuild-full-native rebuild-full-log rebuild-full-log-f \
         fix-tailscale-phone
 
-# Cross-compile phoneputer-full-kernel (full kernel, no Phosh) on homeserver.
+# Cross-compile nixos-full-kernel (full kernel, no Phosh) on homeserver.
 build-full-kernel-on-homeserver: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes" || true
 	rsync -a --delete \
@@ -26,7 +26,7 @@ build-full-kernel-on-homeserver: | $(RESULTS)
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-full-kernel.config.system.build.toplevel" \
+		 "path:.#nixosConfigurations.nixos-full-kernel.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full-kernel -L'
 
 # Build full-kernel boot.img (full kernel) on homeserver.
@@ -38,7 +38,7 @@ build-full-kernel-bootimg:
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-full-kernel.config.mobile.outputs.android.android-bootimg" \
+		 "path:.#nixosConfigurations.nixos-full-kernel.config.mobile.outputs.android.android-bootimg" \
 		 --out-link $(HOMESERVER_DIR)/results/result-bootimg-full-kernel -L'
 
 # Deploy full-kernel system + boot.img to phone (phone must be running, ADB connected).

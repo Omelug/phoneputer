@@ -153,7 +153,10 @@
           # gi.repository is not available in the BUILD Python env → fails with status 1.
           # Fix: remove the argparse-manpage man-page generation from src/meson.build.
           power-profiles-daemon = prev.power-profiles-daemon.overrideAttrs (old: {
-            mesonFlags = (old.mesonFlags or []) ++ [ "-Dmanpage=disabled" ];
+            mesonFlags = (builtins.filter
+              (f: !(final.lib.hasPrefix "-Dzshcomp=" f))
+              (old.mesonFlags or []))
+              ++ [ "-Dmanpage=disabled" "-Dbashcomp=disabled" "-Dzshcomp=" ];
           });
           # ponytail: cross-compile failures in mesa for SDM845 — guard to aarch64 target only.
           # Host (x86_64) mesa must NOT be touched: nixpkgs still expects libRusticlOpenCL.so

@@ -103,10 +103,28 @@
           # in the opencl output even when rusticl is disabled, causing patchelf failure.
           # - imagination/pdsc: pdsc_precomp cross tool missing
           # - gallium-rusticl + teflon: not needed on mobile, keep disabled
-          # - NIR rust bindings (mesa 26.3+): bindgen targets aarch64 → host x86_64 glibc
-          #   stubs.h hits the else-branch → includes stubs-32.h which doesn't exist in
-          #   NixOS x86_64 glibc-dev. Fix: fake empty stubs-32.h via BINDGEN_EXTRA_CLANG_ARGS.
-          mesa = if final.stdenv.hostPlatform.isAarch64
+          # - NIR rust bindings (mesa 26.3+): bindgen targets aarch64 but nativeBuildInputs
+          #   supply x86_64 glibc headers → __float128/regparm errors (x86-only).
+          #   Fix: wrap bindgen to swap any x86_64 glibc -I include → aarch64 glibc include.
+          mesa =
+            let
+              # bindgen wrapper: replaces x86_64 glibc include paths with aarch64 glibc.
+              # Meson finds this via PATH at configure time; uses absolute real bindgen path.
+              bindgenWrapper = final.buildPackages.writeTextFile {
+                name = "bindgen-aarch64-cross";
+                destination = "/bin/bindgen";
+                executable = true;
+                text = ''
+                  #!/usr/bin/env python3
+                  import sys, os
+                  args = sys.argv[1:]
+                  fixed = ["-I${final.glibc.dev}/include" if (a.startswith("-I/nix/store") and "glibc" in a) else a for a in args]
+                  real = "${final.buildPackages.rust-bindgen}/bin/bindgen"
+                  os.execv(real, [real] + fixed)
+                '';
+              };
+            in
+            if final.stdenv.hostPlatform.isAarch64
             then prev.mesa.overrideAttrs (old: {
               mesonFlags = (builtins.map (f:
                 if final.lib.hasPrefix "-Dvulkan-drivers=" f
@@ -118,10 +136,8 @@
               postPatch = (old.postPatch or "") + ''
                 sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
               '';
-              preBuild = (old.preBuild or "") + ''
-                mkdir -p $TMPDIR/gnu-stubs/gnu
-                touch $TMPDIR/gnu-stubs/gnu/stubs-32.h
-                export BINDGEN_EXTRA_CLANG_ARGS="''${BINDGEN_EXTRA_CLANG_ARGS:-} -I$TMPDIR/gnu-stubs"
+              preConfigure = (old.preConfigure or "") + ''
+                export PATH="${bindgenWrapper}/bin:$PATH"
               '';
             })
             else prev.mesa;

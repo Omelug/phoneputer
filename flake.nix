@@ -98,11 +98,15 @@
             cmakeFlags = (old.cmakeFlags or []) ++ [ "-DDISABLE_GO=ON" ];
             doCheck = false;
           });
-          # execline 2.9.9.2: postInstall compiles execlineb-wrapper.c via $(pkg-config …).
-          # In cross-builds the cross-pkg-config may not resolve build-platform skalibs; use explicit paths.
+          # execline 2.9.9.2: two pkg-config issues in cross-builds:
+          # 1. configure (line 270) calls plain `pkg-config` but cross-wrapper only provides
+          #    `aarch64-pkg-config` → add buildPackages.pkg-config so plain name is in PATH.
+          # 2. postInstall compiles execlineb-wrapper.c via $(pkg-config …) with cross paths;
+          #    use explicit skalibs paths instead.
           # NOTE: do NOT filter --enable-pkgconfig here — that flag controls .pc file generation.
           # Removing it prevents libexecline.pc from being written, breaking downstream s6/s6-rc builds.
           execline = prev.execline.overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.pkg-config ];
             postInstall = builtins.replaceStrings
               [ "$(pkg-config --cflags libskarnet)" "$(pkg-config --libs libskarnet)" ]
               [ "-I${final.skalibs.dev}/include" "-L${final.skalibs.lib}/lib -lskarnet" ]

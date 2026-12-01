@@ -330,7 +330,7 @@
       # native-configs.nix has the aarch64-native variants for building directly on the phone.
       nixosConfigurations = {
         # Minimal kernel, no Phosh — for quick kernel iteration / testing.
-        phoneputer-minimal = nixpkgs.lib.nixosSystem {
+        nixos-minimal = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = { inherit bengalos-firmware sdm845-firmware; };
           modules = baseModules ++ [

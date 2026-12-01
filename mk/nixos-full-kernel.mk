@@ -11,10 +11,27 @@
 HOMESERVER     ?= root@homeserver
 HOMESERVER_DIR ?= /root/phoneputer
 
-.PHONY: build-full-kernel-on-homeserver build-full-kernel-bootimg \
+.PHONY: build-full-kernel build-full-kernel-on-homeserver build-full-kernel-bootimg \
         deploy-full-kernel \
         sync-to-phone rebuild-full-native rebuild-full-log rebuild-full-log-f \
         fix-tailscale-phone
+
+# Build nixos-full-kernel fastboot images (system.img + boot.img) for EDL flash.
+build-full-kernel: | $(RESULTS)
+	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes" || true
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		. $(HOMESERVER):$(HOMESERVER_DIR)/
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		 "path:.#nixosConfigurations.nixos-full-kernel.config.mobile.outputs.android.android-fastboot-images" \
+		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
+	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
+	 nix copy --from ssh://$(HOMESERVER) $$STORE && \
+	 ln -sf $$STORE $(RESULT_MOBILE)
+	$(MAKE) symlinks
 
 # Cross-compile nixos-full-kernel (full kernel, no Phosh) on homeserver.
 build-full-kernel-on-homeserver: | $(RESULTS)

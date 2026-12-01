@@ -1,4 +1,4 @@
-## NixOS minimal variant (phoneputer-minimal): stripped kernel, SSH + USB, no desktop.
+## NixOS minimal variant (nixos-minimal): stripped kernel, SSH + USB, no desktop.
 ## Use for quick kernel iteration or hardware bringup testing.
 
 .PHONY: build-minimal deploy-minimal
@@ -11,7 +11,7 @@ build-minimal: | $(RESULTS)
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-minimal.config.mobile.outputs.android.android-fastboot-images" \
+		 "path:.#nixosConfigurations.nixos-minimal.config.mobile.outputs.android.android-fastboot-images" \
 		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
 	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
 	 nix copy --from ssh://$(HOMESERVER) $$STORE && \
@@ -26,7 +26,7 @@ deploy-minimal: | $(RESULTS)
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-minimal.config.system.build.toplevel" \
+		 "path:.#nixosConfigurations.nixos-minimal.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-minimal -L'
 	adb forward tcp:2222 tcp:22
 	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-minimal') && \

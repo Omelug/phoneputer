@@ -3,29 +3,26 @@
 ## Recommended build workflow
 
 ```
-1. make build-minimal            # smallest image, kernel iteration / HW testing
-   make flash-system             # EDL flash
-   make flash-boot
+1. make build-full-kernel   # full kernel fastboot images (system.img + boot.img)
+   make flash-system        # EDL flash userdata
+   make flash-boot          # EDL flash boot.img
 
-2. make build-full-kernel-on-homeserver   # full kernel, no Phosh (~10 min cross-compile)
-   make deploy-full-kernel                # copy to phone + set boot generation
-   adb shell reboot
+   (optional: make build-minimal for a faster/smaller first flash during HW bringup)
 
-3. make sync-to-phone            # rsync flake repo to phone
+2. make sync-to-phone            # rsync flake repo to phone
    make rebuild-full-native      # nixos-rebuild switch .#nixos-full-native on phone
                                  # most packages fetched from cache.nixos.org
                                  # custom kernel built locally (~1-3h first time)
    make rebuild-full-log-f       # follow build output
 ```
 
-Step 3 replaces cross-compiling all GNOME/Phosh packages on the homeserver.
-Most packages (webkitgtk, mesa, etc.) are available in the official binary cache.
+Most GNOME/Phosh packages are in the official binary cache — no need to cross-compile them.
 
 ## Configs
 
 | Config | Build where | Contents |
 |---|---|---|
-| `phoneputer-minimal` | homeserver (cross) | minimal kernel, SSH + USB |
+| `nixos-minimal` | homeserver (cross) | minimal kernel, SSH + USB (HW bringup only) |
 | `nixos-full-kernel` | homeserver (cross) | full kernel, SSH + USB, no Phosh |
 | `nixos-full` | homeserver (cross) | full kernel + Phosh |
 | `nixos-full-kernel-native` | phone (native) | full kernel, SSH + USB, no Phosh |

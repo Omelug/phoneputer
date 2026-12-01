@@ -101,6 +101,7 @@ rebuild-full-native: sync-to-phone
 	ssh $(SSH_OPTS) root@localhost \
 		'systemctl reset-failed nixos-rebuild-full 2>/dev/null; \
 		 systemd-run --unit=nixos-rebuild-full --working-directory=/root/phoneputer \
+		   -E PATH=/run/wrappers/bin:/root/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin \
 		 bash -c "/run/current-system/sw/bin/nixos-rebuild switch \
 		   --flake .#nixos-full-native --impure -L \
 		   --builders \"\" --option sandbox false \

@@ -152,6 +152,13 @@
           # on powerprofilesctl (a Python script that imports gi.repository at import time).
           # gi.repository is not available in the BUILD Python env → fails with status 1.
           # Fix: remove the argparse-manpage man-page generation from src/meson.build.
+          # ponytail: glycin-thumbnailer 2.2.1 meson.build:31 calls meson.get_external_property('rust_target')
+          # but nixpkgs cross-file doesn't set rust_target — substitute the host platform triple directly.
+          glycin-thumbnailer = prev.glycin-thumbnailer.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i "s/meson.get_external_property('rust_target')/'${final.stdenv.hostPlatform.config}'/" meson.build || true
+            '';
+          });
           power-profiles-daemon = prev.power-profiles-daemon.overrideAttrs (old: {
             mesonFlags = (builtins.filter
               (f: !(final.lib.hasPrefix "-Dzshcomp=" f))

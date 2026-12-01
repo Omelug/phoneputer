@@ -107,6 +107,11 @@
           # Removing it prevents libexecline.pc from being written, breaking downstream s6/s6-rc builds.
           execline = prev.execline.overrideAttrs (old: {
             nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.pkg-config ];
+            preConfigure = (old.preConfigure or "") + ''
+              mkdir -p "$TMPDIR/pkgconfig-shim"
+              ln -sf ${final.buildPackages.pkg-config}/bin/${final.stdenv.hostPlatform.config}-pkg-config "$TMPDIR/pkgconfig-shim/pkg-config"
+              export PATH="$TMPDIR/pkgconfig-shim:$PATH"
+            '';
             postInstall = builtins.replaceStrings
               [ "$(pkg-config --cflags libskarnet)" "$(pkg-config --libs libskarnet)" ]
               [ "-I${final.skalibs.dev}/include" "-L${final.skalibs.lib}/lib -lskarnet" ]

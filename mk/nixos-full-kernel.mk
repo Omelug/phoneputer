@@ -97,6 +97,7 @@ sync-to-phone:
 # Most packages fetched from cache.nixos.org. Custom kernel built locally (~1-3h first time).
 # Runs detached via systemd-run; follow with: make rebuild-full-log
 rebuild-full-native: sync-to-phone
+	adb shell date $(shell date +%m%d%H%M%Y.%S)
 	ssh $(SSH_OPTS) root@localhost \
 		'systemctl reset-failed nixos-rebuild-full 2>/dev/null; \
 		 systemd-run --unit=nixos-rebuild-full --working-directory=/root/phoneputer \

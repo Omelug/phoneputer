@@ -1,39 +1,36 @@
-## NixOS minimal variant (phoneputer): SSH + USB tethering, no desktop.
-## First-boot target — fast to build, SSH accessible immediately.
+## NixOS minimal variant (phoneputer-minimal): stripped kernel, SSH + USB, no desktop.
+## Use for quick kernel iteration or hardware bringup testing.
 
-.PHONY: build deploy deploy-switch build-minimal
-
-build: | $(RESULTS)
-	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs 0 --keep-going \
-		'.#nixosConfigurations.phoneputer.config.mobile.outputs.android.android-fastboot-images' \
-		--out-link $(RESULT_MOBILE) \
-		-L
-
-$(RESULT_MOBILE)/boot.img $(RESULT_MOBILE)/system.img:
-	$(MAKE) build
-
-define _do_deploy
-	nix build --impure --keep-going \
-		'.#nixosConfigurations.phoneputer.config.system.build.toplevel' \
-		--out-link $(RESULT_SYSTEM)
-	adb forward tcp:2222 tcp:22
-	@SYSTEM=$$(readlink -f $(RESULT_SYSTEM)) && \
-	NIX_SSHOPTS="$(SSH_OPTS)" nix copy --to ssh://root@localhost $$SYSTEM && \
-	ssh $(SSH_OPTS) root@localhost \
-		"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration $(1)"
-endef
+.PHONY: build-minimal deploy-minimal
 
 build-minimal: | $(RESULTS)
-	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes"
-	nix build --impure --max-jobs 0 --keep-going \
-		'.#nixosConfigurations.phoneputer-minimal.config.mobile.outputs.android.android-fastboot-images' \
-		--out-link $(RESULT_MOBILE) \
-		-L
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		. $(HOMESERVER):$(HOMESERVER_DIR)/
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		 "path:.#nixosConfigurations.phoneputer-minimal.config.mobile.outputs.android.android-fastboot-images" \
+		 --out-link $(HOMESERVER_DIR)/results/result-mobile -L'
+	@STORE=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-mobile') && \
+	 nix copy --from ssh://$(HOMESERVER) $$STORE && \
+	 ln -sf $$STORE $(RESULT_MOBILE)
+	$(MAKE) symlinks
 
-deploy: | $(RESULTS)
-	$(call _do_deploy,boot)
-	@echo "Done. Reboot to apply: adb shell 'echo b > /proc/sysrq-trigger'"
-
-deploy-switch: | $(RESULTS)
-	$(call _do_deploy,switch)
+deploy-minimal: | $(RESULTS)
+	rsync -a --delete \
+		--exclude='.git' --exclude='.claude' --exclude='external' \
+		--exclude='mobile-nixos' --exclude='results' --exclude='result' \
+		--exclude='*.img' --exclude='*.xml' \
+		. $(HOMESERVER):$(HOMESERVER_DIR)/
+	ssh $(HOMESERVER) \
+		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
+		 "path:.#nixosConfigurations.phoneputer-minimal.config.system.build.toplevel" \
+		 --out-link $(HOMESERVER_DIR)/results/result-system-minimal -L'
+	adb forward tcp:2222 tcp:22
+	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-minimal') && \
+	 NIX_SSHOPTS="$(SSH_OPTS)" nix copy --no-check-sigs --from ssh://$(HOMESERVER) --to ssh://root@localhost $$SYSTEM && \
+	 ssh $(SSH_OPTS) root@localhost \
+	 	"nix-env -p /nix/var/nix/profiles/system --set $$SYSTEM && $$SYSTEM/bin/switch-to-configuration boot"
+	@echo "Done. Reboot: adb shell reboot"

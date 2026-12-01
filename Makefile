@@ -1,5 +1,5 @@
 ## phoneputer — top-level build coordination.
-## Subsystems: mk/nixos-base.mk, mk/nixos-minimal.mk, mk/nixos-full.mk, mk/oxygenos.mk
+## Subsystems: mk/nixos-base.mk, mk/nixos-minimal.mk, mk/nixos-bootstrap.mk, mk/nixos-full.mk, mk/oxygenos.mk
 
 RESULTS   := results
 PHONE_IP  ?=
@@ -8,6 +8,7 @@ SSH_OPTS  := -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 -include mk/oxygenos.mk
 include mk/nixos-base.mk
 include mk/nixos-minimal.mk
+include mk/nixos-bootstrap.mk
 include mk/nixos-full.mk
 
 ## Help #########################################################################

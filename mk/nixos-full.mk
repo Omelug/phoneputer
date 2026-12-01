@@ -1,13 +1,13 @@
-## NixOS full variant (phoneputer-full): full kernel + Phosh.
+## NixOS full variant (nixos-full): full kernel + Phosh.
 ## Cross-compile on homeserver (x86_64 → aarch64).
-## Preferred path: build-bootstrap-on-homeserver → deploy-bootstrap → rebuild-full-native (on phone).
+## Preferred path: build-full-kernel-on-homeserver → deploy-full-kernel → rebuild-full-native (on phone).
 
 HOMESERVER     ?= root@homeserver
 HOMESERVER_DIR ?= /root/phoneputer
 
 .PHONY: build-full-on-homeserver deploy-full-on-homeserver deploy-full-kernel dependency-graph
 
-# Build phoneputer-full (Phosh) on homeserver, copy system to phone.
+# Build nixos-full (Phosh) on homeserver, copy system to phone.
 build-full-on-homeserver: | $(RESULTS)
 	@git diff --cached --quiet || git commit -m "auto: pre-build staged changes" || true
 	rsync -a --delete \
@@ -17,10 +17,10 @@ build-full-on-homeserver: | $(RESULTS)
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-full.config.system.build.toplevel" \
+		 "path:.#nixosConfigurations.nixos-full.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full -L'
 
-# Deploy cross-compiled phoneputer-full to phone.
+# Deploy cross-compiled nixos-full to phone.
 deploy-full-on-homeserver: build-full-on-homeserver
 	adb forward tcp:2222 tcp:22
 	@ssh -f -N -R 2223:localhost:2222 $(HOMESERVER) -o ExitOnForwardFailure=yes
@@ -41,7 +41,7 @@ deploy-full-kernel: build-full-on-homeserver
 	 ssh $(SSH_OPTS) root@localhost "echo '$$HOMESERVER_KEY' >> /root/.ssh/authorized_keys" 2>/dev/null || true
 	ssh $(HOMESERVER) \
 		'cd $(HOMESERVER_DIR) && nix build --impure --keep-going \
-		 "path:.#nixosConfigurations.phoneputer-full.config.mobile.outputs.android.android-bootimg" \
+		 "path:.#nixosConfigurations.nixos-full.config.mobile.outputs.android.android-bootimg" \
 		 --out-link $(HOMESERVER_DIR)/results/result-bootimg -L'
 	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-full') && \
 	 BOOT=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-bootimg') && \
@@ -54,9 +54,9 @@ deploy-full-kernel: build-full-on-homeserver
 
 dependency-graph: | $(RESULTS)
 	@[ -L $(RESULT_SYSTEM_FULL) ] || { \
-	  echo "Building phoneputer-full system (needed for graph)..."; \
+	  echo "Building nixos-full system (needed for graph)..."; \
 	  nix build --impure --max-jobs 0 --keep-going \
-	    '.#nixosConfigurations.phoneputer-full.config.system.build.toplevel' \
+	    '.#nixosConfigurations.nixos-full.config.system.build.toplevel' \
 	    --out-link $(RESULT_SYSTEM_FULL) -L; }
 	nix run nixpkgs#nix-visualize -- $$(readlink -f $(RESULT_SYSTEM_FULL)) \
 	  --output $(RESULTS)/dependency-graph.png

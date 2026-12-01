@@ -148,6 +148,15 @@
             '';
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
+          # ponytail: power-profiles-daemon 0.30 cross-build: src/meson.build:129 runs argparse-manpage
+          # on powerprofilesctl (a Python script that imports gi.repository at import time).
+          # gi.repository is not available in the BUILD Python env → fails with status 1.
+          # Fix: remove the argparse-manpage man-page generation from src/meson.build.
+          power-profiles-daemon = prev.power-profiles-daemon.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              sed -i '/argparse.manpage\|argparse_manpage/d' src/meson.build || true
+            '';
+          });
           # ponytail: cross-compile failures in mesa for SDM845 — guard to aarch64 target only.
           # Host (x86_64) mesa must NOT be touched: nixpkgs still expects libRusticlOpenCL.so
           # in the opencl output even when rusticl is disabled, causing patchelf failure.

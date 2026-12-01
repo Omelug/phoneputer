@@ -119,7 +119,8 @@
               ) old.mesonFlags) ++ [ "-Dimagination-srv=false" ];
               postPatch = (old.postPatch or "") + ''
                 sed -i 's/find_program.*pdsc_precomp.*/disabler()/' src/imagination/pdsc/meson.build || true
-                sed -i "s|c_args : \[|c_args : ['-I${final.glibc.dev}/include',|" src/compiler/rust/meson.build || true
+                find . -name "meson.build" | xargs grep -l "rust\.bindgen" | xargs sed -i \
+                  "s|c_args : \[|c_args : ['-I${final.glibc.dev}/include',|g" || true
               '';
             })
             else prev.mesa;

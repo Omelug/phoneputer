@@ -16,7 +16,7 @@ build-full-on-homeserver: | $(RESULTS)
 		--exclude='*.img' --exclude='*.xml' \
 		. $(HOMESERVER):$(HOMESERVER_DIR)/
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && env NIX_REMOTE=daemon nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && nix build --store daemon --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-full.config.system.build.toplevel" \
 		 --out-link $(HOMESERVER_DIR)/results/result-system-full -L'
 
@@ -40,7 +40,7 @@ deploy-full-kernel: build-full-on-homeserver
 	@HOMESERVER_KEY=$$(ssh $(HOMESERVER) 'cat /root/.ssh/id_*.pub 2>/dev/null | head -1') && \
 	 ssh $(SSH_OPTS) root@localhost "echo '$$HOMESERVER_KEY' >> /root/.ssh/authorized_keys" 2>/dev/null || true
 	ssh $(HOMESERVER) \
-		'cd $(HOMESERVER_DIR) && env NIX_REMOTE=daemon nix build --impure --keep-going \
+		'cd $(HOMESERVER_DIR) && nix build --store daemon --impure --keep-going \
 		 "path:.#nixosConfigurations.nixos-full.config.mobile.outputs.android.android-bootimg" \
 		 --out-link $(HOMESERVER_DIR)/results/result-bootimg -L'
 	@SYSTEM=$$(ssh $(HOMESERVER) 'readlink -f $(HOMESERVER_DIR)/results/result-system-full') && \

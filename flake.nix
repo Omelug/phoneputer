@@ -122,12 +122,30 @@
           # but buildInputs gets the default output (execline.bin / s6.out) which has no pkgconfig dir.
           # Fix: add .dev outputs to buildInputs so Nix's pkg-config setup hook populates PKG_CONFIG_PATH.
           s6 = (prev.s6.override { execline = final.execline; }).overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.pkg-config ];
+            preConfigure = (old.preConfigure or "") + ''
+              mkdir -p "$TMPDIR/pkgconfig-shim"
+              ln -sf ${final.buildPackages.pkg-config}/bin/${final.stdenv.hostPlatform.config}-pkg-config "$TMPDIR/pkgconfig-shim/pkg-config"
+              export PATH="$TMPDIR/pkgconfig-shim:$PATH"
+            '';
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev ];
           });
           s6-linux-init = (prev.s6-linux-init.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.pkg-config ];
+            preConfigure = (old.preConfigure or "") + ''
+              mkdir -p "$TMPDIR/pkgconfig-shim"
+              ln -sf ${final.buildPackages.pkg-config}/bin/${final.stdenv.hostPlatform.config}-pkg-config "$TMPDIR/pkgconfig-shim/pkg-config"
+              export PATH="$TMPDIR/pkgconfig-shim:$PATH"
+            '';
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
           s6-rc = (prev.s6-rc.override { execline = final.execline; s6 = final.s6; }).overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.buildPackages.pkg-config ];
+            preConfigure = (old.preConfigure or "") + ''
+              mkdir -p "$TMPDIR/pkgconfig-shim"
+              ln -sf ${final.buildPackages.pkg-config}/bin/${final.stdenv.hostPlatform.config}-pkg-config "$TMPDIR/pkgconfig-shim/pkg-config"
+              export PATH="$TMPDIR/pkgconfig-shim:$PATH"
+            '';
             buildInputs = (old.buildInputs or []) ++ [ final.execline.dev final.s6.dev ];
           });
           # ponytail: cross-compile failures in mesa for SDM845 — guard to aarch64 target only.
